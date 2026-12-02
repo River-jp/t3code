@@ -5,9 +5,17 @@ import * as Schema from "effect/Schema";
 import { AuthOrchestrationOperateScope } from "./auth.ts";
 import { CLIENT_GUARDED_RPC_SCOPES } from "./clientRpcPermissions.ts";
 import { WS_METHODS, WsRpcGroup } from "./rpc.ts";
-import { T3FlowError, T3FlowResolveApprovalInput } from "./t3Flow.ts";
+import {
+  isT3FlowGlobalInvalidationEventType,
+  T3FlowError,
+  T3FlowGetAttentionInput,
+  T3FlowResolveApprovalInput,
+  T3FlowSubscribeEventsInput,
+} from "./t3Flow.ts";
 
+const decodeGetAttentionInput = Schema.decodeUnknownSync(T3FlowGetAttentionInput);
 const decodeResolveApprovalInput = Schema.decodeUnknownSync(T3FlowResolveApprovalInput);
+const decodeSubscribeEventsInput = Schema.decodeUnknownSync(T3FlowSubscribeEventsInput);
 
 const T3_FLOW_MUTATIONS = [
   WS_METHODS.t3FlowStartRun,
@@ -79,5 +87,50 @@ describe("t3Flow contracts", () => {
       approvalId: "app_1",
       optionId: "approve",
     });
+  });
+
+  it("decodes T3FlowSubscribeEventsInput in passive and active modes", () => {
+    expect(decodeSubscribeEventsInput({})).toEqual({});
+    expect(decodeSubscribeEventsInput({ startDaemon: true })).toEqual({ startDaemon: true });
+    expect(decodeSubscribeEventsInput({ startDaemon: false })).toEqual({ startDaemon: false });
+  });
+
+  it("decodes T3FlowGetAttentionInput with optional startDaemon flag", () => {
+    expect(decodeGetAttentionInput({})).toEqual({});
+    expect(decodeGetAttentionInput({ startDaemon: true, limit: 25 })).toEqual({
+      startDaemon: true,
+      limit: 25,
+    });
+    expect(decodeGetAttentionInput({ startDaemon: false })).toEqual({ startDaemon: false });
+  });
+
+  it("matches only structural invalidation event types in isT3FlowGlobalInvalidationEventType", () => {
+    const structuralTypes = [
+      "run.status.changed",
+      "node.state.changed",
+      "node.created",
+      "edge.added",
+      "human.approval.requested",
+      "human.approval.resolved",
+      "artifact.written",
+      "gate.result",
+      "gate.review.completed",
+      "conflict.tier_resolved",
+      "provider.quota_error",
+      "recovery.action",
+    ] as const;
+
+    for (const eventType of structuralTypes) {
+      expect(isT3FlowGlobalInvalidationEventType(eventType)).toBe(true);
+    }
+
+    for (const nonStructuralType of [
+      "agent.message.delta",
+      "agent.tool.call",
+      "agent.diff.updated",
+      "provider.usage.reported",
+    ]) {
+      expect(isT3FlowGlobalInvalidationEventType(nonStructuralType)).toBe(false);
+    }
   });
 });

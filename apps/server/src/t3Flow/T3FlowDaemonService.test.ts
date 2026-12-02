@@ -113,6 +113,19 @@ const withFakeLoopbackDaemonServer = (options?: {
           return;
         }
 
+        if (urlPath === "/api/attention") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              items: [],
+              runErrors: [],
+              activeRunIds: [],
+              queuedRunIds: [],
+            }),
+          );
+          return;
+        }
+
         if (urlPath === "/api/events") {
           globalSseRequestCount += 1;
           const currentAttempt = globalSseRequestCount;
@@ -833,7 +846,9 @@ it.effect(
       // 1. Unavailable CLI: still emits status + resync without failing.
       const unavailableEvents = yield* Effect.gen(function* () {
         const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
-        return yield* svc.subscribeEvents.pipe(Stream.take(2), Stream.runCollect);
+        return yield* svc
+          .subscribeEvents({ startDaemon: true })
+          .pipe(Stream.take(2), Stream.runCollect);
       }).pipe(Effect.provide(makeServiceTestLayer({ spawner, cliPath: `${cliPath}.absent.js` })));
       const unavailableArr = Array.from(unavailableEvents);
       assert.equal(unavailableArr[0]?.kind, "daemon.status");
@@ -842,14 +857,14 @@ it.effect(
       }
       assert.equal(unavailableArr[1]?.kind, "resync");
 
-      // 2. Live global SSE filtering: full event -> run.changed, daemon.run.failed strips error.
+      // 2. Live global SSE filtering: token-level delta is dropped, structural event -> run.changed, daemon.run.failed strips error.
       const collected = yield* Effect.gen(function* () {
         const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
         const items: T3FlowGlobalStreamEvent[] = [];
         const gotSnapshot = yield* Deferred.make<void>();
         const done = yield* Deferred.make<void>();
 
-        const fiber = yield* svc.subscribeEvents.pipe(
+        const fiber = yield* svc.subscribeEvents({ startDaemon: true }).pipe(
           Stream.take(7),
           Stream.runForEach((ev) =>
             Effect.gen(function* () {
@@ -871,15 +886,28 @@ it.effect(
             kind: "event",
             event: {
               v: 1,
-              seq: 42,
+              seq: 41,
               runId: "run_12345678",
               nodeId: "node_a",
               attemptNo: 1,
-              ts: 1_700_000_000_042,
+              ts: 1_700_000_000_041,
               type: "agent.message.delta",
               payload: { provider: "claude", text: "HUGE_PAYLOAD_SHOULD_NOT_PASS" },
             },
           })}\n\n` +
+            `event: node.state.changed\ndata: ${JSON.stringify({
+              kind: "event",
+              event: {
+                v: 1,
+                seq: 42,
+                runId: "run_12345678",
+                nodeId: "node_a",
+                attemptNo: 1,
+                ts: 1_700_000_000_042,
+                type: "node.state.changed",
+                payload: { fromState: "RUNNING", toState: "ACCEPTED" },
+              },
+            })}\n\n` +
             `event: daemon\ndata: ${JSON.stringify({
               kind: "daemon.run.failed",
               runId: "run_12345678",
@@ -892,13 +920,17 @@ it.effect(
         return items;
       }).pipe(Effect.provide(makeServiceTestLayer({ spawner, cliPath })));
 
+      assert.equal(
+        collected.some((ev) => ev.kind === "run.changed" && ev.eventType === "agent.message.delta"),
+        false,
+      );
       const runChanged = collected.find((ev) => ev.kind === "run.changed");
       assert.isDefined(runChanged);
       assert.deepEqual(runChanged, {
         kind: "run.changed",
         runId: "run_12345678",
         seq: 42,
-        eventType: "agent.message.delta",
+        eventType: "node.state.changed",
         nodeId: "node_a",
         ts: 1_700_000_000_042,
       });
@@ -1158,7 +1190,7 @@ it.effect(
           const gotSecondSnapshot = yield* Deferred.make<void>();
           let snapshotCount = 0;
 
-          const subFiber = yield* svc.subscribeEvents.pipe(
+          const subFiber = yield* svc.subscribeEvents({ startDaemon: true }).pipe(
             Stream.runForEach((ev) =>
               Effect.gen(function* () {
                 if (ev.kind === "snapshot") {
@@ -1244,7 +1276,7 @@ it.effect(
           const received: T3FlowGlobalStreamEvent[] = [];
           let snapshotCount = 0;
 
-          const subFiber = yield* svc.subscribeEvents.pipe(
+          const subFiber = yield* svc.subscribeEvents({ startDaemon: true }).pipe(
             Stream.runForEach((ev) =>
               Effect.gen(function* () {
                 received.push(ev);
@@ -1335,7 +1367,7 @@ it.effect(
         const gotSecondSnapshot = yield* Deferred.make<void>();
         let snapshotCount = 0;
 
-        const subFiber = yield* svc.subscribeEvents.pipe(
+        const subFiber = yield* svc.subscribeEvents({ startDaemon: true }).pipe(
           Stream.runForEach((ev) =>
             Effect.gen(function* () {
               if (ev.kind === "daemon.status" && ev.status.state === "backoff") {
@@ -1431,7 +1463,7 @@ it.effect(
           const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
           const gotProtocolMismatch = yield* Deferred.make<T3FlowDaemonStatus>();
 
-          const subFiber = yield* svc.subscribeEvents.pipe(
+          const subFiber = yield* svc.subscribeEvents({ startDaemon: true }).pipe(
             Stream.runForEach((ev) =>
               Effect.gen(function* () {
                 if (
@@ -1478,7 +1510,7 @@ it.effect(
           const gotBackoff = yield* Deferred.make<void>();
           const gotUnavailable = yield* Deferred.make<T3FlowDaemonStatus>();
 
-          const subFiber = yield* svc.subscribeEvents.pipe(
+          const subFiber = yield* svc.subscribeEvents({ startDaemon: true }).pipe(
             Stream.runForEach((ev) =>
               Effect.gen(function* () {
                 if (ev.kind === "daemon.status" && ev.status.state === "backoff") {
@@ -1590,7 +1622,7 @@ it.live.skipIf(!NodeFS.existsSync(REAL_T3_FLOW_CLI))(
 
       const ctx1 = yield* Layer.buildWithScope(liveLayer, serviceScope);
       const svc1 = Context.get(ctx1, T3FlowDaemonService.T3FlowDaemonService);
-      const collected = yield* svc1.subscribeEvents.pipe(
+      const collected = yield* svc1.subscribeEvents({ startDaemon: true }).pipe(
         Stream.takeUntil((ev) => ev.kind === "snapshot"),
         Stream.runCollect,
       );
@@ -1630,4 +1662,330 @@ it.live.skipIf(!NodeFS.existsSync(REAL_T3_FLOW_CLI))(
       assert.equal(secondStatus.state, "running");
       yield* Scope.close(secondScope, Exit.void);
     }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect(
+  "passive subscribeEvents does not spawn daemon and receives live invalidations once daemon starts",
+  () =>
+    Effect.gen(function* () {
+      const cliPath = yield* writeFakeCliFile;
+      const httpFixture = yield* withFakeLoopbackDaemonServer();
+      const { spawner, records } = makeFakeSpawner((record) =>
+        Effect.gen(function* () {
+          const token = yield* Deferred.await(record.tokenDeferred);
+          httpFixture.setExpectedToken(token);
+          record.pushStdout(
+            `${JSON.stringify({
+              type: "ready",
+              ok: true,
+              protocolVersion: "0.4.0",
+              baseUrl: `http://127.0.0.1:${httpFixture.port}`,
+              port: httpFixture.port,
+              pid: 12360,
+            })}\n`,
+          );
+        }),
+      );
+
+      yield* Effect.gen(function* () {
+        const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
+        const events: T3FlowGlobalStreamEvent[] = [];
+        const gotSubscribed = yield* Deferred.make<void>();
+        const gotRunning = yield* Deferred.make<void>();
+        const gotSnapshot = yield* Deferred.make<void>();
+        const gotRunChanged = yield* Deferred.make<void>();
+
+        const subFiber = yield* svc.subscribeEvents({}).pipe(
+          Stream.runForEach((ev) =>
+            Effect.gen(function* () {
+              events.push(ev);
+              if (ev.kind === "resync" && ev.reason === "subscribed") {
+                yield* Deferred.succeed(gotSubscribed, undefined).pipe(Effect.ignore);
+              } else if (ev.kind === "daemon.status" && ev.status.state === "running") {
+                yield* Deferred.succeed(gotRunning, undefined).pipe(Effect.ignore);
+              } else if (ev.kind === "snapshot") {
+                yield* Deferred.succeed(gotSnapshot, undefined).pipe(Effect.ignore);
+              } else if (ev.kind === "run.changed") {
+                yield* Deferred.succeed(gotRunChanged, undefined).pipe(Effect.ignore);
+              }
+            }),
+          ),
+          Effect.forkChild,
+        );
+
+        yield* Deferred.await(gotSubscribed);
+        assert.equal(records.length, 0);
+        assert.equal(events[0]?.kind, "daemon.status");
+        if (events[0]?.kind === "daemon.status") {
+          assert.equal(events[0].status.state, "stopped");
+        }
+        assert.equal(events[1]?.kind, "resync");
+
+        // Starting the daemon from another RPC surfaces status + snapshot + structural events to passive subscribers.
+        const runs = yield* svc.listRuns({});
+        assert.deepEqual(runs.runs, []);
+        assert.equal(records.length, 1);
+
+        yield* Deferred.await(gotRunning);
+        yield* Deferred.await(gotSnapshot);
+
+        httpFixture.pushGlobalSse(
+          `event: node.state.changed\ndata: ${JSON.stringify({
+            kind: "event",
+            event: {
+              v: 1,
+              seq: 1,
+              runId: "run_passive_1",
+              nodeId: "n1",
+              attemptNo: 1,
+              ts: 1_700_000_000_100,
+              type: "node.state.changed",
+              payload: { fromState: "PENDING", toState: "RUNNING" },
+            },
+          })}\n\n`,
+        );
+        yield* Deferred.await(gotRunChanged);
+
+        assert.equal(
+          events.some((ev) => ev.kind === "run.changed" && ev.runId === "run_passive_1"),
+          true,
+        );
+        yield* Fiber.interrupt(subFiber);
+      }).pipe(Effect.provide(makeServiceTestLayer({ spawner, cliPath })));
+    }),
+);
+
+it.effect("passive-only subscribeEvents does not auto-restart a crashed daemon after backoff", () =>
+  Effect.gen(function* () {
+    const cliPath = yield* writeFakeCliFile;
+    const httpFixture = yield* withFakeLoopbackDaemonServer();
+    const { spawner, records } = makeFakeSpawner((record) =>
+      Effect.gen(function* () {
+        const token = yield* Deferred.await(record.tokenDeferred);
+        httpFixture.setExpectedToken(token);
+        record.pushStdout(
+          `${JSON.stringify({
+            type: "ready",
+            ok: true,
+            protocolVersion: "0.4.0",
+            baseUrl: `http://127.0.0.1:${httpFixture.port}`,
+            port: httpFixture.port,
+            pid: 12361,
+          })}\n`,
+        );
+      }),
+    );
+
+    yield* Effect.gen(function* () {
+      const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
+      const gotSnapshot = yield* Deferred.make<void>();
+      const gotBackoff = yield* Deferred.make<void>();
+
+      const subFiber = yield* svc.subscribeEvents({}).pipe(
+        Stream.runForEach((ev) =>
+          Effect.gen(function* () {
+            if (ev.kind === "snapshot") {
+              yield* Deferred.succeed(gotSnapshot, undefined).pipe(Effect.ignore);
+            } else if (ev.kind === "daemon.status" && ev.status.state === "backoff") {
+              yield* Deferred.succeed(gotBackoff, undefined).pipe(Effect.ignore);
+            }
+          }),
+        ),
+        Effect.forkChild,
+      );
+
+      yield* svc.listRuns({});
+      assert.equal(records.length, 1);
+      yield* Deferred.await(gotSnapshot);
+
+      records[0]!.finishExit(1);
+      httpFixture.closeGlobalSse();
+
+      yield* Deferred.await(gotBackoff);
+      yield* TestClock.adjust("5 seconds");
+      assert.equal(records.length, 1);
+
+      yield* Fiber.interrupt(subFiber);
+    }).pipe(Effect.provide(makeServiceTestLayer({ spawner, cliPath })));
+  }),
+);
+
+it.effect(
+  "global SSE server-side filter drops token-level events and forwards structural events",
+  () =>
+    Effect.gen(function* () {
+      const cliPath = yield* writeFakeCliFile;
+      const httpFixture = yield* withFakeLoopbackDaemonServer();
+      const { spawner } = makeFakeSpawner((record) =>
+        Effect.gen(function* () {
+          const token = yield* Deferred.await(record.tokenDeferred);
+          httpFixture.setExpectedToken(token);
+          record.pushStdout(
+            `${JSON.stringify({
+              type: "ready",
+              ok: true,
+              protocolVersion: "0.4.0",
+              baseUrl: `http://127.0.0.1:${httpFixture.port}`,
+              port: httpFixture.port,
+              pid: 12362,
+            })}\n`,
+          );
+        }),
+      );
+
+      yield* Effect.gen(function* () {
+        const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
+        const gotSnapshot = yield* Deferred.make<void>();
+        const gotTwoRunChanges = yield* Deferred.make<void>();
+        const runChanges: Array<Extract<T3FlowGlobalStreamEvent, { kind: "run.changed" }>> = [];
+
+        const subFiber = yield* svc.subscribeEvents({ startDaemon: true }).pipe(
+          Stream.runForEach((ev) =>
+            Effect.gen(function* () {
+              if (ev.kind === "snapshot") {
+                yield* Deferred.succeed(gotSnapshot, undefined).pipe(Effect.ignore);
+              } else if (ev.kind === "run.changed") {
+                runChanges.push(ev);
+                if (runChanges.length === 2) {
+                  yield* Deferred.succeed(gotTwoRunChanges, undefined).pipe(Effect.ignore);
+                }
+              }
+            }),
+          ),
+          Effect.forkChild,
+        );
+
+        yield* Deferred.await(gotSnapshot);
+
+        const sseFrame = (seq: number, type: string) =>
+          `event: ${type}\ndata: ${JSON.stringify({
+            kind: "event",
+            event: {
+              v: 1,
+              seq,
+              runId: "run_filter_1",
+              nodeId: "node_1",
+              attemptNo: 1,
+              ts: 1_700_000_000_000 + seq,
+              type,
+              payload: {},
+            },
+          })}\n\n`;
+
+        httpFixture.pushGlobalSse(
+          sseFrame(10, "agent.message.delta") +
+            sseFrame(11, "agent.tool.call") +
+            sseFrame(12, "node.state.changed") +
+            sseFrame(13, "provider.usage.reported") +
+            sseFrame(14, "human.approval.requested"),
+        );
+
+        yield* Deferred.await(gotTwoRunChanges);
+        assert.deepEqual(
+          runChanges.map((ev) => ev.eventType),
+          ["node.state.changed", "human.approval.requested"],
+        );
+
+        yield* Fiber.interrupt(subFiber);
+      }).pipe(Effect.provide(makeServiceTestLayer({ spawner, cliPath })));
+    }),
+);
+
+it.effect(
+  "getAttention stays passive unless startDaemon: true (Stopped and expired Backoff) and strips startDaemon from HTTP query",
+  () =>
+    Effect.gen(function* () {
+      const cliPath = yield* writeFakeCliFile;
+
+      // 1. Stopped -> passive getAttention({}) fails with unavailable and does not spawn;
+      //    active getAttention({ startDaemon: true }) spawns, succeeds, and omits startDaemon from query.
+      {
+        const httpFixture = yield* withFakeLoopbackDaemonServer();
+        const { spawner, records } = makeFakeSpawner((record) =>
+          Effect.gen(function* () {
+            const token = yield* Deferred.await(record.tokenDeferred);
+            httpFixture.setExpectedToken(token);
+            record.pushStdout(
+              `${JSON.stringify({
+                type: "ready",
+                ok: true,
+                protocolVersion: "0.4.0",
+                baseUrl: `http://127.0.0.1:${httpFixture.port}`,
+                port: httpFixture.port,
+                pid: 12370,
+              })}\n`,
+            );
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
+
+          const passiveErr = yield* svc.getAttention({}).pipe(Effect.flip);
+          assert.equal(passiveErr.code, "unavailable");
+          assert.equal(records.length, 0);
+
+          const activeRes = yield* svc.getAttention({
+            startDaemon: true,
+            repoPath: "/repo",
+            limit: 25,
+          });
+          assert.deepEqual(activeRes.items, []);
+          assert.equal(records.length, 1);
+
+          const attentionReq = httpFixture.requests.find((r) =>
+            r.url?.startsWith("/api/attention"),
+          );
+          assert.equal(attentionReq?.url, "/api/attention?repoPath=%2Frepo&limit=25");
+        }).pipe(Effect.provide(makeServiceTestLayer({ spawner, cliPath })));
+      }
+
+      // 2. Expired Backoff -> passive getAttention({}) fails with unavailable without spawning;
+      //    active getAttention({ startDaemon: true }) recovers from expired Backoff and succeeds.
+      {
+        const httpFixture = yield* withFakeLoopbackDaemonServer();
+        const { spawner, records } = makeFakeSpawner((record, attempt) =>
+          Effect.gen(function* () {
+            const token = yield* Deferred.await(record.tokenDeferred);
+            if (attempt === 1) {
+              record.finishExit(1);
+              return;
+            }
+            httpFixture.setExpectedToken(token);
+            record.pushStdout(
+              `${JSON.stringify({
+                type: "ready",
+                ok: true,
+                protocolVersion: "0.4.0",
+                baseUrl: `http://127.0.0.1:${httpFixture.port}`,
+                port: httpFixture.port,
+                pid: 12371,
+              })}\n`,
+            );
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const svc = yield* T3FlowDaemonService.T3FlowDaemonService;
+
+          const initialErr = yield* svc.listRuns({}).pipe(Effect.flip);
+          assert.equal(initialErr.code, "unavailable");
+          assert.equal(records.length, 1);
+
+          const backoffStatus = yield* svc.status;
+          assert.equal(backoffStatus.state, "backoff");
+
+          // Expire the 1s crash backoff window completely.
+          yield* TestClock.adjust("2 seconds");
+
+          const passiveInExpiredBackoff = yield* svc.getAttention({}).pipe(Effect.flip);
+          assert.equal(passiveInExpiredBackoff.code, "unavailable");
+          assert.equal(records.length, 1);
+
+          const activeAfterBackoff = yield* svc.getAttention({ startDaemon: true });
+          assert.deepEqual(activeAfterBackoff.items, []);
+          assert.equal(records.length, 2);
+        }).pipe(Effect.provide(makeServiceTestLayer({ spawner, cliPath })));
+      }
+    }),
 );

@@ -45,6 +45,7 @@ import {
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
+import { startT3FlowNotifications } from "./t3Flow/t3FlowNotifications";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -81,12 +82,14 @@ export function startThreadNotifications(
 ): () => void {
   const pending = new Map<
     string,
-    {
-      environmentId: EnvironmentId;
-      threadId: ThreadId;
-      notification: Notification;
-      visitedAtMs: number;
-    }
+    | {
+        kind: "thread";
+        environmentId: EnvironmentId;
+        threadId: ThreadId;
+        notification: Notification;
+        visitedAtMs: number;
+      }
+    | { kind: "t3flow"; environmentId: EnvironmentId; tagKey: string; notification: Notification }
   >();
   const watched = new Map<EnvironmentId, WatchedEnvironment>();
   let notificationSequence = 0;
@@ -104,6 +107,7 @@ export function startThreadNotifications(
     const tag = threadNotificationTag(environmentId, thread.id);
     pending.get(tag)?.notification.close();
     pending.set(tag, {
+      kind: "thread",
       environmentId,
       threadId: thread.id,
       notification,
@@ -115,10 +119,37 @@ export function startThreadNotifications(
   const closeVisitedPending = (environmentId: EnvironmentId, thread: EnvironmentThreadShell) => {
     const tag = threadNotificationTag(environmentId, thread.id);
     const entry = pending.get(tag);
-    if (entry === undefined || !(visitedAtMs(thread) > entry.visitedAtMs)) return;
+    if (
+      entry === undefined ||
+      entry.kind !== "thread" ||
+      !(visitedAtMs(thread) > entry.visitedAtMs)
+    )
+      return;
     entry.notification.close();
     pending.delete(tag);
     setNotificationBadge(pending.size);
+  };
+  const trackFlowNotification = (
+    environmentId: EnvironmentId,
+    tagKey: string,
+    notification: Notification,
+  ) => {
+    pending.get(notification.tag)?.notification.close();
+    pending.set(notification.tag, { kind: "t3flow", environmentId, tagKey, notification });
+    setNotificationBadge(pending.size);
+  };
+  const untrackFlowNotification = (tag: string) => {
+    const entry = pending.get(tag);
+    if (!entry) return;
+    entry.notification.close();
+    pending.delete(tag);
+    setNotificationBadge(pending.size);
+  };
+  const isViewingFlowRun = (environmentId: EnvironmentId, runId: string) => {
+    const location = router.state.location;
+    if (location?.pathname !== "/flows") return false;
+    const search = (location.search ?? {}) as { env?: string; runId?: string };
+    return search.runId === runId && (!search.env || search.env === environmentId);
   };
   // Toast ids by thread key, so hiding or opening a thread, or removing its environment, closes them.
   const openToasts = new Map<string, Array<ToastId>>();
@@ -164,7 +195,7 @@ export function startThreadNotifications(
     closeToasts(shouldClose);
     const count = pending.size;
     for (const [tag, entry] of pending) {
-      if (!shouldClose(threadKey(entry))) continue;
+      if (entry.kind !== "thread" || !shouldClose(threadKey(entry))) continue;
       entry.notification.close();
       pending.delete(tag);
     }
@@ -526,9 +557,15 @@ export function startThreadNotifications(
     registry.subscribe(environmentThreadShells.threadRefsAtom, closeHiddenPending),
   ];
   const unsubscribeRoute = router.subscribe("onResolved", closeOpenedThreadToasts);
+  const stopT3FlowNotifications = startT3FlowNotifications(registry, router, {
+    trackFlowNotification,
+    untrackFlowNotification,
+    isViewingFlowRun,
+  });
   onSettings();
 
   return () => {
+    stopT3FlowNotifications();
     unsubscribeSettings();
     unsubscribeProjectScope();
     for (const unsubscribe of unsubscribeProjects) unsubscribe();
