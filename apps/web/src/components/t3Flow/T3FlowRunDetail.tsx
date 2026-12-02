@@ -239,9 +239,12 @@ export function T3FlowRunDetail({
           <Badge size="sm" variant={statusInfo.variant}>
             {statusInfo.label}
           </Badge>
-          <Badge size="sm" variant="secondary">
-            {quiescenceLabel(quiescence.kind, messages)}
-          </Badge>
+          {(run.status === "RUNNING" || run.status === "PAUSED") &&
+          (quiescence.kind !== "not_quiescent" || isActive) ? (
+            <Badge size="sm" variant="secondary">
+              {quiescenceLabel(quiescence.kind, messages)}
+            </Badge>
+          ) : null}
           <Badge size="sm" variant="outline">
             <span className="font-mono">{run.id}</span>
           </Badge>

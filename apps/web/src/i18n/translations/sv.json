@@ -22518,7 +22518,7 @@
   "45eecf6a2650b94f": "{count, plural, one {{count} nod} other {{count} noder}}",
   "867b556521a1e394": "main",
   "f1b79ec7eaf325fc": "HEAD",
-  "c1980bfe3bf84b53": "t.ex. claude:sonnet-4-5",
+  "309586b09b2b4fa3": "e.g. claude/claude-sonnet-4-5",
   "1c740d317b95fe7e": "Starta ny flödeskörning",
   "f3e85a8d5d90b5ed": [
     "Choose a repository and workflow from",

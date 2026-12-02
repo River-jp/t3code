@@ -308,7 +308,7 @@ export function T3FlowStartRunDialog({
               <Input
                 id="t3flow-provider-target"
                 font="mono"
-                placeholder={gt("e.g. claude:sonnet-4-5")}
+                placeholder={gt("e.g. claude/claude-sonnet-4-5")}
                 value={defaultProviderTarget}
                 onChange={(event) => setDefaultProviderTarget(event.target.value)}
               />
