@@ -48,6 +48,7 @@ import { resolveTaggedSourceVersion } from "./lib/tagged-source-version.ts";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Config from "effect/Config";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -189,6 +190,7 @@ interface BuildCliInput {
   readonly mockUpdates: Option.Option<boolean>;
   readonly mockUpdateServerPort: Option.Option<number>;
   readonly wslRuntime: Option.Option<string>;
+  readonly t3FlowBundle: Option.Option<string>;
 }
 
 function detectHostBuildPlatform(hostPlatform: string): typeof BuildPlatform.Type | undefined {
@@ -719,6 +721,18 @@ export class WslRuntimeArchiveMissingError extends Schema.TaggedError<WslRuntime
   }
 }
 
+export class T3FlowBundleError extends Schema.TaggedError<T3FlowBundleError>()(
+  "T3FlowBundleError",
+  {
+    detail: Schema.String,
+    cause: Schema.optionalKey(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
 export class WindowsServerSidecarPackError extends Schema.TaggedError<WindowsServerSidecarPackError>()(
   "WindowsServerSidecarPackError",
   {
@@ -750,6 +764,8 @@ const WindowsPackagedPayloadValidationReason = Schema.Literals([
   "sidecar-invalid",
   "unpacked-native-missing",
   "resource-monitor-missing",
+  "t3-flow-missing",
+  "t3-flow-unsigned",
   "wsl-runtime-missing",
   "wsl-runtime-invalid",
   "file-limit-exceeded",
@@ -775,6 +791,12 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
     }
     if (this.reason === "resource-monitor-missing") {
       return "Windows packaged payload is missing the resource monitor executable.";
+    }
+    if (this.reason === "t3-flow-missing") {
+      return `Windows packaged payload is missing bundled t3-flow files: ${(this.missingFiles ?? []).join(", ") || "t3-flow"}.`;
+    }
+    if (this.reason === "t3-flow-unsigned") {
+      return `Windows packaged payload contains an unsigned native executable: ${(this.missingFiles ?? []).join(", ") || "native executable"}.`;
     }
     if (this.reason === "wsl-runtime-missing") {
       return "Windows packaged payload is missing the WSL runtime archive or SHA-256 sidecar.";
@@ -960,6 +982,7 @@ interface ResolvedBuildOptions {
   readonly mockUpdates: boolean;
   readonly mockUpdateServerPort: number | undefined;
   readonly wslRuntime: string | undefined;
+  readonly t3FlowBundle: string | undefined;
 }
 
 interface StagePackageJson {
@@ -1003,6 +1026,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/windows-server/**/*",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz.sha256",
+  "!apps/desktop/prod-resources/t3-flow",
+  "!apps/desktop/prod-resources/t3-flow/**/*",
   "!apps/desktop/gnome-extension",
   "!apps/desktop/gnome-extension/**/*",
 ] as const;
@@ -1094,6 +1119,13 @@ export const bundlesWslRuntime = (input: {
 export const WSL_RUNTIME_EXTRA_RESOURCES = [
   WSL_RUNTIME_ARCHIVE_EXTRA_RESOURCE,
   WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE,
+] as const;
+export const T3_FLOW_RESOURCE_DIR_NAME = "t3-flow";
+export const T3_FLOW_BUNDLE_ENTRY = "t3-flow.mjs";
+export const T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH = "native/win32-x64/t3-jobrun.exe";
+export const T3_FLOW_EXPECTED_PROTOCOL_PREFIX = "0.4.";
+export const T3_FLOW_EXTRA_RESOURCES = [
+  { from: "apps/desktop/prod-resources/t3-flow", to: "t3-flow" },
 ] as const;
 export const DESKTOP_EXTRA_RESOURCES = [
   {
@@ -1663,6 +1695,7 @@ const BuildEnvConfig = Config.all({
   mockUpdates: Config.Boolean("T3CODE_DESKTOP_MOCK_UPDATES").pipe(Config.withDefault(false)),
   mockUpdateServerPort: Config.String("T3CODE_DESKTOP_MOCK_UPDATE_SERVER_PORT").pipe(Config.option),
   wslRuntime: Config.String("T3CODE_DESKTOP_WSL_RUNTIME").pipe(Config.option),
+  t3FlowBundle: Config.String("T3CODE_DESKTOP_T3_FLOW_BUNDLE").pipe(Config.option),
 });
 
 const MockUpdateServerPortSchema = Schema.NumberFromString.check(
@@ -1755,6 +1788,13 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
 
   const wslRuntime =
     Option.getOrUndefined(input.wslRuntime) ?? Option.getOrUndefined(env.wslRuntime);
+  const rawT3FlowBundle =
+    Option.getOrUndefined(input.t3FlowBundle) ?? Option.getOrUndefined(env.t3FlowBundle);
+  const trimmedT3FlowBundle = rawT3FlowBundle?.trim();
+  const t3FlowBundle =
+    trimmedT3FlowBundle !== undefined && trimmedT3FlowBundle.length > 0
+      ? trimmedT3FlowBundle
+      : undefined;
 
   return {
     platform,
@@ -1769,6 +1809,7 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
     mockUpdates,
     mockUpdateServerPort,
     wslRuntime,
+    t3FlowBundle,
   } satisfies ResolvedBuildOptions;
 });
 
@@ -2820,6 +2861,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     | undefined,
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
+  t3FlowBundled = false,
 ) {
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
@@ -2864,6 +2906,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
+      ...(platform === "win" && t3FlowBundled ? T3_FLOW_EXTRA_RESOURCES : []),
     ],
   };
   const updateChannel = resolveDesktopUpdateChannel(version);
@@ -3068,6 +3111,222 @@ const assertPlatformBuildResources = Effect.fn("assertPlatformBuildResources")(f
   if (platform === "win") {
     yield* stageWindowsIcons(stageResourcesDir, iconAssets.windowsIconIco);
   }
+});
+
+const T3_FLOW_PROBE_TIMEOUT = Duration.seconds(15);
+const T3_FLOW_DOCTOR_PROBE_TIMEOUT = Duration.seconds(30);
+const T3_FLOW_MAX_READY_LINE_BYTES = 64 * 1024;
+const T3_FLOW_SEMVER_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+function isExpectedT3FlowVersion(output: string): boolean {
+  const trimmed = output.trim();
+  return trimmed.startsWith(T3_FLOW_EXPECTED_PROTOCOL_PREFIX) && T3_FLOW_SEMVER_RE.test(trimmed);
+}
+const decodeT3FlowDoctorReport = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      checks: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          status: Schema.String,
+          message: Schema.optional(Schema.Unknown),
+        }),
+      ),
+    }),
+  ),
+);
+const decodeT3FlowReadyLine = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      ready: Schema.optional(Schema.Unknown),
+      ok: Schema.optional(Schema.Unknown),
+      type: Schema.optional(Schema.Unknown),
+      protocolVersion: Schema.optional(Schema.Unknown),
+      port: Schema.optional(Schema.Unknown),
+    }),
+  ),
+);
+
+function cleanT3FlowProbeEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  electronRunAsNode: boolean,
+): NodeJS.ProcessEnv {
+  const next: NodeJS.ProcessEnv = { ...baseEnv };
+  for (const key of Object.keys(next)) {
+    const upper = key.toUpperCase();
+    if (
+      upper === "ELECTRON_NO_ASAR" ||
+      upper === "NODE_OPTIONS" ||
+      upper === "NODE_PATH" ||
+      upper === "ELECTRON_RUN_AS_NODE"
+    ) {
+      delete next[key];
+    }
+  }
+  next.NODE_PATH = "";
+  if (electronRunAsNode) {
+    next.ELECTRON_RUN_AS_NODE = "1";
+  }
+  return next;
+}
+
+export const stageT3FlowBundle = Effect.fn("stageT3FlowBundle")(function* (input: {
+  readonly repoRoot: string;
+  readonly stageProdResourcesDir: string;
+  readonly platform: typeof BuildPlatform.Type;
+  readonly arch: typeof BuildArch.Type;
+  readonly explicitBundleDir: string | undefined;
+  readonly skipBuild: boolean;
+  readonly verbose: boolean;
+  readonly signed?: boolean;
+  readonly skipVersionProbe?: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const targetDir = path.join(input.stageProdResourcesDir, T3_FLOW_RESOURCE_DIR_NAME);
+  yield* fs.remove(targetDir, { recursive: true, force: true });
+
+  const isRegularFile = (filePath: string) =>
+    fs.stat(filePath).pipe(
+      Effect.map((stat) => stat.type === "File"),
+      Effect.orElseSucceed(() => false),
+    );
+
+  const explicitBundleDir = input.explicitBundleDir?.trim() || undefined;
+  if (input.platform !== "win" || input.arch !== "x64") {
+    if (explicitBundleDir !== undefined) {
+      return yield* new T3FlowBundleError({
+        detail: `Bundled t3-flow is only supported on win/x64 (got ${input.platform}/${input.arch}).`,
+      });
+    }
+    return { bundled: false } as const;
+  }
+
+  let sourceEntry: string;
+  let sourceJobrun: string;
+
+  if (explicitBundleDir !== undefined) {
+    const sourceDir = path.resolve(input.repoRoot, explicitBundleDir);
+    sourceEntry = path.join(sourceDir, T3_FLOW_BUNDLE_ENTRY);
+    sourceJobrun = path.join(sourceDir, T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH);
+  } else if (input.signed === true) {
+    return yield* new T3FlowBundleError({
+      detail:
+        "Signed Windows x64 builds require explicit --t3-flow-bundle (or T3CODE_DESKTOP_T3_FLOW_BUNDLE) so release artifacts never implicitly pick up or silently omit t3-flow.",
+    });
+  } else {
+    const siblingRepo = path.join(path.dirname(input.repoRoot), "t3-flow");
+    const siblingPackageJson = path.join(siblingRepo, "package.json");
+    if (!(yield* isRegularFile(siblingPackageJson))) {
+      yield* Effect.log(
+        "[desktop-artifact] No --t3-flow-bundle or sibling t3-flow checkout found; skipping bundled t3-flow.",
+      );
+      return { bundled: false } as const;
+    }
+
+    const siblingRev = yield* Effect.scoped(
+      spawnAndCollectOutput(
+        ChildProcess.make("git", ["rev-parse", "--short", "HEAD"], {
+          cwd: siblingRepo,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      ),
+    ).pipe(
+      Effect.map((r) => (r.exitCode === 0 ? r.stdout.trim() : "unknown")),
+      Effect.orElseSucceed(() => "unknown"),
+    );
+    const siblingDirty = yield* Effect.scoped(
+      spawnAndCollectOutput(
+        ChildProcess.make("git", ["status", "--porcelain"], {
+          cwd: siblingRepo,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      ),
+    ).pipe(
+      Effect.map((r) => (r.exitCode === 0 && r.stdout.trim().length > 0 ? " (dirty)" : "")),
+      Effect.orElseSucceed(() => ""),
+    );
+    yield* Effect.log(
+      `[desktop-artifact] Auto-detected sibling t3-flow checkout at ${siblingRepo} (commit=${siblingRev}${siblingDirty}); bundling t3-flow into Windows x64 resources.`,
+    );
+    if (!input.skipBuild) {
+      const buildNativeCommand = yield* resolveSpawnCommand("pnpm", ["run", "build:native"]);
+      yield* runCommand(
+        ChildProcess.make(buildNativeCommand.command, buildNativeCommand.args, {
+          cwd: siblingRepo,
+          shell: buildNativeCommand.shell,
+        }),
+        { label: "pnpm run build:native (t3-flow)", verbose: input.verbose },
+      );
+      const buildBundleCommand = yield* resolveSpawnCommand("pnpm", ["run", "build:bundle"]);
+      yield* runCommand(
+        ChildProcess.make(buildBundleCommand.command, buildBundleCommand.args, {
+          cwd: siblingRepo,
+          shell: buildBundleCommand.shell,
+        }),
+        { label: "pnpm run build:bundle (t3-flow)", verbose: input.verbose },
+      );
+    }
+    const siblingDistDir = path.join(siblingRepo, "dist");
+    sourceEntry = path.join(siblingDistDir, T3_FLOW_BUNDLE_ENTRY);
+    sourceJobrun = path.join(siblingDistDir, T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH);
+  }
+
+  const [hasEntry, hasJobrun] = yield* Effect.all([
+    isRegularFile(sourceEntry),
+    isRegularFile(sourceJobrun),
+  ]);
+  if (!hasEntry || !hasJobrun) {
+    const missing = [...(hasEntry ? [] : [sourceEntry]), ...(hasJobrun ? [] : [sourceJobrun])];
+    return yield* new T3FlowBundleError({
+      detail: `Missing required bundled t3-flow artifact(s): ${missing.join(", ")}`,
+    });
+  }
+
+  const stagedEntryPath = path.join(targetDir, T3_FLOW_BUNDLE_ENTRY);
+  const stagedJobrunPath = path.join(targetDir, T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH);
+  yield* fs.makeDirectory(path.dirname(stagedJobrunPath), { recursive: true });
+  yield* fs.copyFile(sourceEntry, stagedEntryPath);
+  yield* fs.copyFile(sourceJobrun, stagedJobrunPath);
+
+  if (input.skipVersionProbe !== true) {
+    const versionResult = yield* Effect.scoped(
+      spawnAndCollectOutput(
+        ChildProcess.make(process.execPath, [stagedEntryPath, "--version"], {
+          cwd: targetDir,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+          env: cleanT3FlowProbeEnv(process.env, false),
+        }),
+      ),
+    ).pipe(
+      Effect.timeout(T3_FLOW_PROBE_TIMEOUT),
+      Effect.mapError(
+        (cause) =>
+          new T3FlowBundleError({
+            detail: `Failed to execute staged t3-flow version check at ${stagedEntryPath}.`,
+            cause,
+          }),
+      ),
+    );
+    const trimmedVersion = versionResult.stdout.trim();
+    if (versionResult.exitCode !== 0 || !isExpectedT3FlowVersion(trimmedVersion)) {
+      return yield* new T3FlowBundleError({
+        detail: `Staged t3-flow --version check failed (exit ${String(versionResult.exitCode)}, stdout='${trimmedVersion}', stderr='${versionResult.stderr.trim()}'). Expected ${T3_FLOW_EXPECTED_PROTOCOL_PREFIX}x semver.`,
+      });
+    }
+  }
+
+  yield* Effect.log(`[desktop-artifact] Staged bundled t3-flow at ${targetDir}.`);
+  return {
+    bundled: true,
+    entryPath: stagedEntryPath,
+    jobrunPath: stagedJobrunPath,
+  } as const;
 });
 
 // The digest verifies extraction and names the cache; hash the exact archive bytes that ship.
@@ -3359,6 +3618,289 @@ export const verifyWindowsPrimaryFffNativeLoad = Effect.fn(
   );
 });
 
+const verifyWindowsBundledT3FlowProbe = Effect.fn(
+  "desktopArtifact.verifyWindowsBundledT3FlowProbe",
+)(function* (input: {
+  readonly packagedAppDir: string;
+  readonly executablePath: string;
+  readonly entryPath: string;
+  readonly verbose: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const hostPlatform = yield* HostProcess.Platform;
+  const probeEnv = cleanT3FlowProbeEnv(process.env, true);
+  const expectedJobrunPath = path.join(
+    input.packagedAppDir,
+    "resources",
+    T3_FLOW_RESOURCE_DIR_NAME,
+    T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH,
+  );
+
+  // 1. --version check
+  const versionResult = yield* Effect.scoped(
+    spawnAndCollectOutput(
+      ChildProcess.make(input.executablePath, [input.entryPath, "--version"], {
+        cwd: input.packagedAppDir,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+        env: probeEnv,
+      }),
+    ),
+  ).pipe(
+    Effect.timeout(T3_FLOW_PROBE_TIMEOUT),
+    Effect.mapError(
+      (cause) =>
+        new T3FlowBundleError({
+          detail: "Packaged t3-flow --version probe failed or timed out.",
+          cause,
+        }),
+    ),
+  );
+  const trimmedVersion = versionResult.stdout.trim();
+  if (versionResult.exitCode !== 0 || !isExpectedT3FlowVersion(trimmedVersion)) {
+    return yield* new T3FlowBundleError({
+      detail: `Packaged t3-flow --version probe failed (exit ${String(versionResult.exitCode)}, stdout='${trimmedVersion}', stderr='${versionResult.stderr.trim()}'). Expected ${T3_FLOW_EXPECTED_PROTOCOL_PREFIX}x semver.`,
+    });
+  }
+
+  // 2. doctor --json check (do not gate on exit code because unrelated host tools may fail/warn)
+  const doctorResult = yield* Effect.scoped(
+    spawnAndCollectOutput(
+      ChildProcess.make(input.executablePath, [input.entryPath, "doctor", "--json"], {
+        cwd: input.packagedAppDir,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+        env: probeEnv,
+      }),
+    ),
+  ).pipe(
+    Effect.timeout(T3_FLOW_DOCTOR_PROBE_TIMEOUT),
+    Effect.mapError(
+      (cause) =>
+        new T3FlowBundleError({
+          detail: "Packaged t3-flow doctor --json probe failed or timed out.",
+          cause,
+        }),
+    ),
+  );
+  const doctorReport = yield* decodeT3FlowDoctorReport(doctorResult.stdout).pipe(
+    Effect.mapError(
+      (cause) =>
+        new T3FlowBundleError({
+          detail: `Packaged t3-flow doctor --json returned invalid payload: ${doctorResult.stdout.slice(0, 500)}`,
+          cause,
+        }),
+    ),
+  );
+  const findCheck = (id: string) => doctorReport.checks.find((entry) => entry.id === id);
+  const nodeCheck = findCheck("node");
+  if (nodeCheck?.status !== "ok") {
+    return yield* new T3FlowBundleError({
+      detail: `Packaged t3-flow doctor check 'node' was not ok (status=${nodeCheck?.status ?? "missing"}).`,
+    });
+  }
+  const sqliteCheck = findCheck("node-sqlite");
+  if (sqliteCheck?.status !== "ok") {
+    return yield* new T3FlowBundleError({
+      detail: `Packaged t3-flow doctor check 'node-sqlite' was not ok (status=${sqliteCheck?.status ?? "missing"}).`,
+    });
+  }
+  const jobrunCheck = findCheck("jobrun");
+  if (jobrunCheck?.status !== "ok" || typeof jobrunCheck.message !== "string") {
+    return yield* new T3FlowBundleError({
+      detail: `Packaged t3-flow doctor check 'jobrun' was not ok (status=${jobrunCheck?.status ?? "missing"}).`,
+    });
+  }
+  const normalizePathForCompare = (value: string) =>
+    fs.realPath(value).pipe(
+      Effect.orElseSucceed(() => path.resolve(value)),
+      Effect.map((resolved) => (hostPlatform === "win32" ? resolved.toLowerCase() : resolved)),
+    );
+  const [actualJobrunPath, normalizedExpectedJobrunPath] = yield* Effect.all([
+    normalizePathForCompare(jobrunCheck.message),
+    normalizePathForCompare(expectedJobrunPath),
+  ]);
+  if (actualJobrunPath !== normalizedExpectedJobrunPath) {
+    return yield* new T3FlowBundleError({
+      detail: `Packaged t3-flow doctor check 'jobrun' resolved to ${jobrunCheck.message}, expected ${expectedJobrunPath}.`,
+    });
+  }
+
+  // 3. daemon stdio ready + clean stdin EOF exit smoke test in isolated temp dirs
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const probeRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "t3code-t3flow-daemon-probe-",
+      });
+      const tempHome = path.join(probeRoot, "home");
+      const tempWtBase = path.join(probeRoot, "wt");
+      yield* fs.makeDirectory(tempHome, { recursive: true });
+      yield* fs.makeDirectory(tempWtBase, { recursive: true });
+
+      const token = NodeCrypto.randomBytes(32).toString("hex");
+      const child = yield* spawner.spawn(
+        ChildProcess.make(
+          input.executablePath,
+          [
+            input.entryPath,
+            "daemon",
+            "--port",
+            "0",
+            "--token-stdin",
+            "--exit-on-stdin-eof",
+            "--json-ready",
+            "--home-dir",
+            tempHome,
+            "--wt-base",
+            tempWtBase,
+          ],
+          {
+            cwd: input.packagedAppDir,
+            stdin: "pipe",
+            stdout: "pipe",
+            stderr: "pipe",
+            env: probeEnv,
+          },
+        ),
+      );
+
+      const readyDeferred = yield* Deferred.make<
+        | { readonly kind: "line"; readonly line: string }
+        | { readonly kind: "eof" }
+        | { readonly kind: "too_large" }
+      >();
+      const stdinEofDeferred = yield* Deferred.make<void>();
+      let stderrTail = "";
+
+      yield* Effect.addFinalizer(() =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(stdinEofDeferred, undefined).pipe(Effect.ignore);
+          if (yield* child.isRunning.pipe(Effect.orElseSucceed(() => false))) {
+            yield* child.kill().pipe(Effect.ignore);
+          }
+        }),
+      );
+
+      const stdoutDecoder = new TextDecoder("utf-8");
+      let readyResolved = false;
+      let readyLineBuf = "";
+      yield* child.stdout.pipe(
+        Stream.runForEach((chunk) =>
+          Effect.gen(function* () {
+            if (readyResolved) return;
+            readyLineBuf += stdoutDecoder.decode(chunk, { stream: true });
+            if (Buffer.byteLength(readyLineBuf, "utf8") > T3_FLOW_MAX_READY_LINE_BYTES) {
+              readyResolved = true;
+              readyLineBuf = "";
+              yield* Deferred.succeed(readyDeferred, { kind: "too_large" }).pipe(Effect.ignore);
+              return;
+            }
+            const nlIdx = readyLineBuf.indexOf("\n");
+            if (nlIdx !== -1) {
+              const line = readyLineBuf.slice(0, nlIdx).replace(/\r$/, "");
+              readyResolved = true;
+              readyLineBuf = "";
+              yield* Deferred.succeed(readyDeferred, { kind: "line", line }).pipe(Effect.ignore);
+            }
+          }),
+        ),
+        Effect.ensuring(
+          Effect.suspend(() => {
+            if (readyResolved) return Effect.void;
+            readyResolved = true;
+            return Deferred.succeed(readyDeferred, { kind: "eof" }).pipe(Effect.ignore);
+          }),
+        ),
+        Effect.ignore,
+        Effect.forkScoped,
+      );
+
+      const stderrDecoder = new TextDecoder("utf-8");
+      yield* child.stderr.pipe(
+        Stream.runForEach((chunk) =>
+          Effect.sync(() => {
+            const text = stderrDecoder
+              .decode(chunk, { stream: true })
+              .replaceAll(token, "[REDACTED]");
+            stderrTail = appendOutputTail(stderrTail, text);
+            if (input.verbose) {
+              process.stderr.write(text);
+            }
+          }),
+        ),
+        Effect.ignore,
+        Effect.forkScoped,
+      );
+
+      const tokenBytes = new TextEncoder().encode(`${token}\n`);
+      yield* Stream.make(tokenBytes).pipe(
+        Stream.concat(Stream.fromEffect(Deferred.await(stdinEofDeferred)).pipe(Stream.drain)),
+        Stream.run(child.stdin),
+        Effect.ignore,
+        Effect.forkScoped,
+      );
+
+      const readyEvent = yield* Deferred.await(readyDeferred).pipe(
+        Effect.timeoutOption(T3_FLOW_PROBE_TIMEOUT),
+      );
+      if (Option.isNone(readyEvent)) {
+        return yield* new T3FlowBundleError({
+          detail: `Packaged t3-flow daemon probe timed out waiting for ready JSON line. stderr=${stderrTail.trim()}`,
+        });
+      }
+      if (readyEvent.value.kind !== "line") {
+        return yield* new T3FlowBundleError({
+          detail: `Packaged t3-flow daemon probe failed (${readyEvent.value.kind}). stderr=${stderrTail.trim()}`,
+        });
+      }
+
+      const readyLine = readyEvent.value.line;
+      const redactedReadyLine = readyLine.replaceAll(token, "[REDACTED]");
+      const parsedReady = yield* decodeT3FlowReadyLine(readyLine).pipe(
+        Effect.mapError(
+          (cause) =>
+            new T3FlowBundleError({
+              detail: `Packaged t3-flow daemon probe emitted invalid JSON ready line: ${redactedReadyLine}`,
+              cause,
+            }),
+        ),
+      );
+      const isReady =
+        parsedReady.ready === true || (parsedReady.ok === true && parsedReady.type === "ready");
+      const protocolVersion = parsedReady.protocolVersion;
+      const port = parsedReady.port;
+      if (
+        !isReady ||
+        typeof protocolVersion !== "string" ||
+        !protocolVersion.startsWith(T3_FLOW_EXPECTED_PROTOCOL_PREFIX) ||
+        typeof port !== "number" ||
+        !Number.isInteger(port) ||
+        port < 1 ||
+        port > 65_535
+      ) {
+        return yield* new T3FlowBundleError({
+          detail: `Packaged t3-flow daemon probe ready payload validation failed: ${redactedReadyLine}`,
+        });
+      }
+
+      yield* Deferred.succeed(stdinEofDeferred, undefined).pipe(Effect.ignore);
+      const exitCodeOption = yield* child.exitCode.pipe(
+        Effect.map(Number),
+        Effect.timeoutOption(T3_FLOW_PROBE_TIMEOUT),
+      );
+      if (Option.isNone(exitCodeOption) || exitCodeOption.value !== 0) {
+        return yield* new T3FlowBundleError({
+          detail: `Packaged t3-flow daemon probe did not exit cleanly with code 0 after stdin EOF (exit=${Option.isSome(exitCodeOption) ? String(exitCodeOption.value) : "timeout"}). stderr=${stderrTail.trim()}`,
+        });
+      }
+    }),
+  );
+});
+
 /**
  * The fff probe needs a host of the target's platform and architecture; the
  * bundle self-check needs a Windows host. A cross build defers both to
@@ -3371,11 +3913,14 @@ export const verifyWindowsPackagedRuntime = Effect.fn(
   readonly appExecutableName: string;
   readonly targetArch: typeof BuildArch.Type;
   readonly verbose: boolean;
+  readonly expectT3FlowBundled?: boolean;
 }) {
+  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const asarPath = path.join(input.packagedAppDir, "resources", WINDOWS_SERVER_ASAR_RESOURCE);
   yield* verifyWindowsPrimaryFffNativeLoad({ ...input, asarPath });
   const hostPlatform = yield* HostProcess.Platform;
+  const hostArchitecture = yield* HostProcess.Architecture;
   if (hostPlatform !== "win32") {
     yield* Effect.log(
       `[desktop-artifact] Skipped the bundle self-check on a ${hostPlatform} host.`,
@@ -3383,6 +3928,37 @@ export const verifyWindowsPackagedRuntime = Effect.fn(
     return;
   }
   yield* verifyPackagedBundleIsSelfContained({ asarPath, verbose: input.verbose });
+
+  if (hostArchitecture === input.targetArch) {
+    const t3FlowEntryPath = path.join(
+      input.packagedAppDir,
+      "resources",
+      T3_FLOW_RESOURCE_DIR_NAME,
+      T3_FLOW_BUNDLE_ENTRY,
+    );
+    const hasT3FlowEntry = yield* fs.stat(t3FlowEntryPath).pipe(
+      Effect.map((stat) => stat.type === "File"),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!hasT3FlowEntry) {
+      if (input.expectT3FlowBundled === true) {
+        return yield* new T3FlowBundleError({
+          detail: `Expected bundled t3-flow entry at ${t3FlowEntryPath}, but it was missing.`,
+        });
+      }
+    } else {
+      yield* verifyWindowsBundledT3FlowProbe({
+        packagedAppDir: input.packagedAppDir,
+        executablePath: path.join(input.packagedAppDir, input.appExecutableName),
+        entryPath: t3FlowEntryPath,
+        verbose: input.verbose,
+      });
+    }
+  } else if (input.expectT3FlowBundled === true) {
+    yield* Effect.log(
+      `[desktop-artifact] Skipped the bundled t3-flow runtime probe on a ${hostArchitecture} host for ${input.targetArch}.`,
+    );
+  }
 });
 
 export const validateWindowsPackagedPayload = Effect.fn(
@@ -3393,6 +3969,8 @@ export const validateWindowsPackagedPayload = Effect.fn(
   readonly targetArch: typeof BuildArch.Type;
   readonly appVersion: string;
   readonly expectWslRuntime?: boolean;
+  readonly expectT3FlowBundled?: boolean;
+  readonly expectSigned?: boolean;
   readonly fileLimit?: number;
   readonly verbose?: boolean;
 }) {
@@ -3485,6 +4063,76 @@ export const validateWindowsPackagedPayload = Effect.fn(
       packagedAppDir,
       missingFiles: ["resource-monitor/t3-resource-monitor.exe"],
     });
+  }
+
+  const t3FlowEntryRelative = `${T3_FLOW_RESOURCE_DIR_NAME}/${T3_FLOW_BUNDLE_ENTRY}`;
+  const t3FlowJobrunRelative = `${T3_FLOW_RESOURCE_DIR_NAME}/${T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH}`;
+  const t3FlowEntryPath = path.join(resourcesDir, T3_FLOW_RESOURCE_DIR_NAME, T3_FLOW_BUNDLE_ENTRY);
+  const t3FlowJobrunPath = path.join(
+    resourcesDir,
+    T3_FLOW_RESOURCE_DIR_NAME,
+    T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH,
+  );
+  if (input.expectT3FlowBundled === true) {
+    const [hasT3FlowEntry, hasT3FlowJobrun] = yield* Effect.all([
+      isFile(t3FlowEntryPath),
+      isFile(t3FlowJobrunPath),
+    ]);
+    if (!hasT3FlowEntry || !hasT3FlowJobrun) {
+      return yield* new WindowsPackagedPayloadValidationError({
+        reason: "t3-flow-missing",
+        packagedAppDir,
+        missingFiles: [
+          ...(hasT3FlowEntry ? [] : [t3FlowEntryRelative]),
+          ...(hasT3FlowJobrun ? [] : [t3FlowJobrunRelative]),
+        ],
+      });
+    }
+  }
+
+  if (input.expectSigned === true && (yield* HostProcess.Platform) === "win32") {
+    const hasT3FlowJobrunOnDisk =
+      input.expectT3FlowBundled === true ? true : yield* isFile(t3FlowJobrunPath);
+    const signedTargets = [
+      { path: resourceMonitorPath, label: "resource-monitor/t3-resource-monitor.exe" },
+      ...(hasT3FlowJobrunOnDisk ? [{ path: t3FlowJobrunPath, label: t3FlowJobrunRelative }] : []),
+    ];
+    for (const signedTarget of signedTargets) {
+      const signatureCheck = yield* spawnAndCollectOutput(
+        ChildProcess.make(
+          "powershell.exe",
+          [
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "(Get-AuthenticodeSignature -LiteralPath $env:T3_VERIFY_SIGN_PATH).Status",
+          ],
+          {
+            stdin: "ignore",
+            stdout: "pipe",
+            stderr: "pipe",
+            env: {
+              ...process.env,
+              T3_VERIFY_SIGN_PATH: signedTarget.path,
+            },
+          },
+        ),
+      ).pipe(
+        Effect.orElseSucceed(() => ({
+          stdout: "",
+          stderr: "failed to run Get-AuthenticodeSignature",
+          exitCode: 1,
+        })),
+      );
+      if (signatureCheck.exitCode !== 0 || signatureCheck.stdout.trim() !== "Valid") {
+        return yield* new WindowsPackagedPayloadValidationError({
+          reason: "t3-flow-unsigned",
+          packagedAppDir,
+          missingFiles: [signedTarget.label],
+        });
+      }
+    }
   }
 
   const wslArchivePath = path.join(resourcesDir, WSL_RUNTIME_ARCHIVE_NAME);
@@ -3600,6 +4248,9 @@ export const validateWindowsPackagedPayload = Effect.fn(
     appExecutableName: input.appExecutableName,
     targetArch: input.targetArch,
     verbose: input.verbose ?? false,
+    ...(input.expectT3FlowBundled === undefined
+      ? {}
+      : { expectT3FlowBundled: input.expectT3FlowBundled }),
   });
 
   yield* Effect.log(
@@ -3916,6 +4567,16 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
   // electron-builder is filtering out stageResourcesDir directory in the AppImage for production
   const stageProdResourcesDir = path.join(stageAppDir, "apps/desktop/prod-resources");
   yield* fs.copy(stageResourcesDir, stageProdResourcesDir);
+  const t3FlowStaging = yield* stageT3FlowBundle({
+    repoRoot,
+    stageProdResourcesDir,
+    platform: options.platform,
+    arch: options.arch,
+    explicitBundleDir: options.t3FlowBundle,
+    skipBuild: options.skipBuild,
+    verbose: options.verbose,
+    signed: options.signed,
+  });
 
   const configuredMacPasskeySigning =
     options.platform === "mac" && options.signed
@@ -4004,6 +4665,7 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
         : undefined,
       bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
       options.arch,
+      t3FlowStaging.bundled,
     ),
     dependencies: stageDependencies,
     devDependencies: {
@@ -4172,6 +4834,8 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
         platform: options.platform,
         runtimeArchivePath: options.wslRuntime,
       }),
+      expectT3FlowBundled: t3FlowStaging.bundled,
+      expectSigned: options.signed,
       verbose: options.verbose,
     });
   }
@@ -4308,6 +4972,12 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
   wslRuntime: Flag.String("wsl-runtime").pipe(
     Flag.withDescription(
       "Path to the Linux CLI release archive (t3-<version>-linux-x64.tar.gz) to embed as the WSL runtime of a Windows build (env: T3CODE_DESKTOP_WSL_RUNTIME).",
+    ),
+    Flag.optional,
+  ),
+  t3FlowBundle: Flag.String("t3-flow-bundle").pipe(
+    Flag.withDescription(
+      "Path to a prebuilt t3-flow bundle directory (containing t3-flow.mjs and native/win32-x64/t3-jobrun.exe) to embed in Windows x64 builds (env: T3CODE_DESKTOP_T3_FLOW_BUNDLE).",
     ),
     Flag.optional,
   ),

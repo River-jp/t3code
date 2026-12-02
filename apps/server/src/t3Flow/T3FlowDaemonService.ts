@@ -380,6 +380,7 @@ const make = Effect.gen(function* () {
   const serverConfig = yield* ServerConfig.ServerConfig;
   const hostEnvironment = yield* HostProcess.Environment;
   const hostPlatform = yield* HostProcess.Platform;
+  const hostArchitecture = yield* HostProcess.Architecture;
   const hostHomeDirectory = yield* HostProcess.HomeDirectory;
   const config = yield* T3FlowDaemonConfig;
 
@@ -389,6 +390,8 @@ const make = Effect.gen(function* () {
       Effect.provideService(Path.Path, path),
       Effect.provideService(ServerConfig.ServerConfig, serverConfig),
       Effect.provideService(HostProcess.Environment, hostEnvironment),
+      Effect.provideService(HostProcess.Platform, hostPlatform),
+      Effect.provideService(HostProcess.Architecture, hostArchitecture),
       Effect.provideService(HostProcess.HomeDirectory, hostHomeDirectory),
     );
 
@@ -578,6 +581,11 @@ const make = Effect.gen(function* () {
         "--exit-on-stdin-eof",
         "--json-ready",
       ];
+
+      yield* Effect.logInfo("Spawning t3-flow daemon", {
+        source: resolution.source,
+        cliPath: resolution.cliPath,
+      });
 
       const child = yield* spawner
         .spawn(

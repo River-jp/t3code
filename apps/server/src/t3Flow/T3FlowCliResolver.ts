@@ -20,11 +20,17 @@ export interface T3FlowCliOverrides {
   readonly allowDevSiblingCheckout?: boolean | undefined;
   readonly nodeVersion?: string | undefined;
   readonly wtBase?: string | undefined;
+  readonly bundledResourcesDir?: string | undefined;
+  readonly moduleUrl?: string | undefined;
+  readonly platform?: NodeJS.Platform | undefined;
+  readonly arch?: NodeJS.Architecture | undefined;
+  readonly isElectron?: boolean | undefined;
 }
 
 export type T3FlowCliResolution =
   | {
       readonly ok: true;
+      readonly source: "explicit" | "bundled" | "dev-sibling";
       readonly cliPath: string;
       readonly command: string;
       readonly argsPrefix: readonly string[];
@@ -34,6 +40,19 @@ export type T3FlowCliResolution =
       readonly ok: false;
       readonly reason: Extract<T3FlowDaemonUnavailableReason, "cli_not_found" | "node_version">;
     };
+
+export function resolveBundledT3FlowResourcesDir(moduleUrl: string): string | undefined {
+  let filePath: string;
+  try {
+    filePath = NodeURL.fileURLToPath(moduleUrl);
+  } catch {
+    return undefined;
+  }
+  const match = /^(.*)[\\/](?:app|server)\.asar[\\/]apps[\\/]server[\\/]dist[\\/].+$/i.exec(
+    filePath,
+  );
+  return match?.[1] || undefined;
+}
 
 function isSupportedNodeVersion(version: string): boolean {
   const clean = version.trim().replace(/^v/i, "").split("-")[0] ?? "";
@@ -91,6 +110,8 @@ export const resolveT3FlowCli = Effect.fn("T3FlowCliResolver.resolve")(function*
   }
 
   let resolvedCliPath: string | undefined;
+  let resolvedSource: "explicit" | "bundled" | "dev-sibling" | undefined;
+  // Only non-empty trimmed explicit overrides take precedence; an empty override (`""`) intentionally masks env.T3_FLOW_CLI_PATH and falls through.
   const explicit = (overrides?.cliPath ?? env.T3_FLOW_CLI_PATH)?.trim();
   if (explicit !== undefined && explicit.length > 0) {
     if (
@@ -101,17 +122,55 @@ export const resolveT3FlowCli = Effect.fn("T3FlowCliResolver.resolve")(function*
       return { ok: false, reason: "cli_not_found" } satisfies T3FlowCliResolution;
     }
     resolvedCliPath = explicit;
-  } else if (serverConfig.devUrl !== undefined || overrides?.allowDevSiblingCheckout === true) {
-    resolvedCliPath = yield* findDevSiblingCliPath();
+    resolvedSource = "explicit";
+  } else {
+    const platform = overrides?.platform ?? (yield* HostProcess.Platform);
+    const arch = overrides?.arch ?? (yield* HostProcess.Architecture);
+    const isElectron = overrides?.isElectron ?? process.versions.electron !== undefined;
+    if (platform === "win32" && arch === "x64" && isElectron) {
+      const resourcesDir =
+        overrides?.bundledResourcesDir ??
+        resolveBundledT3FlowResourcesDir(overrides?.moduleUrl ?? import.meta.url);
+      if (resourcesDir !== undefined && path.isAbsolute(resourcesDir)) {
+        const candidateCli = path.join(resourcesDir, "t3-flow", "t3-flow.mjs");
+        const candidateJobrun = path.join(
+          resourcesDir,
+          "t3-flow",
+          "native",
+          "win32-x64",
+          "t3-jobrun.exe",
+        );
+        const [hasCli, hasJobrun] = yield* Effect.all([
+          isExistingFile(candidateCli),
+          isExistingFile(candidateJobrun),
+        ]);
+        if (hasCli && hasJobrun) {
+          resolvedCliPath = candidateCli;
+          resolvedSource = "bundled";
+        }
+      }
+    }
+
+    if (
+      resolvedCliPath === undefined &&
+      (serverConfig.devUrl !== undefined || overrides?.allowDevSiblingCheckout === true)
+    ) {
+      const siblingCliPath = yield* findDevSiblingCliPath();
+      if (siblingCliPath !== undefined) {
+        resolvedCliPath = siblingCliPath;
+        resolvedSource = "dev-sibling";
+      }
+    }
   }
 
-  if (resolvedCliPath === undefined) {
+  if (resolvedCliPath === undefined || resolvedSource === undefined) {
     return { ok: false, reason: "cli_not_found" } satisfies T3FlowCliResolution;
   }
 
   const isJsEntry = JS_ENTRYPOINT_RE.test(resolvedCliPath);
   return {
     ok: true,
+    source: resolvedSource,
     cliPath: resolvedCliPath,
     command: isJsEntry ? process.execPath : resolvedCliPath,
     argsPrefix: isJsEntry ? [resolvedCliPath] : [],
