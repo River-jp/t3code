@@ -3980,7 +3980,7 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.t3FlowGetAttention]: (input) => t3Flow.getAttention(input),
         [WS_METHODS.t3FlowListCooldowns]: (input) => t3Flow.listCooldowns(input),
-        [WS_METHODS.t3FlowSubscribeEvents]: () => t3Flow.subscribeEvents,
+        [WS_METHODS.t3FlowSubscribeEvents]: (input) => t3Flow.subscribeEvents(input),
         [WS_METHODS.t3FlowSubscribeRunEvents]: (input) => t3Flow.subscribeRunEvents(input),
         [WS_METHODS.t3FlowStartRun]: (input) => t3Flow.startRun(input),
         [WS_METHODS.t3FlowResumeRun]: (input) =>

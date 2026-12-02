@@ -530,6 +530,29 @@ export const T3FlowGlobalStreamEvent = Schema.Union([
 ]);
 export type T3FlowGlobalStreamEvent = typeof T3FlowGlobalStreamEvent.Type;
 
+const T3_FLOW_GLOBAL_INVALIDATION_EVENT_TYPES = [
+  "run.status.changed",
+  "node.state.changed",
+  "node.created",
+  "edge.added",
+  "human.approval.requested",
+  "human.approval.resolved",
+  "artifact.written",
+  "gate.result",
+  "gate.review.completed",
+  "conflict.tier_resolved",
+  "provider.quota_error",
+  "recovery.action",
+] as const;
+
+const GLOBAL_INVALIDATION_EVENT_TYPE_SET: ReadonlySet<string> = new Set(
+  T3_FLOW_GLOBAL_INVALIDATION_EVENT_TYPES,
+);
+
+export function isT3FlowGlobalInvalidationEventType(eventType: string): boolean {
+  return GLOBAL_INVALIDATION_EVENT_TYPE_SET.has(eventType);
+}
+
 /** After a `resync` event, clients refetch authoritative state and dedupe any subsequent stream events by `seq`. */
 export const T3FlowRunStreamEvent = Schema.Union([
   Schema.Struct({
@@ -696,6 +719,7 @@ export type T3FlowArtifactResult = typeof T3FlowArtifactResult.Type;
 export const T3FlowGetAttentionInput = Schema.Struct({
   repoPath: Schema.optionalKey(TrimmedNonEmptyString),
   limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 }))),
+  startDaemon: Schema.optionalKey(Schema.Boolean),
 });
 export type T3FlowGetAttentionInput = typeof T3FlowGetAttentionInput.Type;
 
@@ -746,7 +770,9 @@ export const T3FlowCooldownListResult = Schema.Struct({
 });
 export type T3FlowCooldownListResult = typeof T3FlowCooldownListResult.Type;
 
-export const T3FlowSubscribeEventsInput = Schema.Struct({});
+export const T3FlowSubscribeEventsInput = Schema.Struct({
+  startDaemon: Schema.optionalKey(Schema.Boolean),
+});
 export type T3FlowSubscribeEventsInput = typeof T3FlowSubscribeEventsInput.Type;
 
 export const T3FlowSubscribeRunEventsInput = Schema.Struct({

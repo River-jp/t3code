@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  SettingsIcon,
+  WorkflowIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -15,6 +21,7 @@ import {
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
+import { useT3FlowAvailable, useT3FlowPendingAttentionCount } from "../../state/t3Flow";
 import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -235,6 +242,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   });
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
+  const t3FlowAvailable = useT3FlowAvailable();
+  const pendingFlowAttentionCount = useT3FlowPendingAttentionCount();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -250,6 +259,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const handleIssuesClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/issues", search: readIssueListPreferences() });
+  };
+  const handleFlowsClick = () => {
+    closeMobileSidebar();
+    void navigate({
+      to: "/flows",
+      search: { tab: pendingFlowAttentionCount > 0 ? "attention" : "runs" },
+    });
   };
   const handleSettingsClick = () => {
     closeMobileSidebar();
@@ -298,6 +314,26 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               icon={<IssueGlyph.issue />}
               label={gt({ context: "sidebar link to the list of issues" })`Issues`}
               onClick={handleIssuesClick}
+            />
+          ) : null}
+          {t3FlowAvailable ? (
+            <SidebarUtilityItem
+              icon={
+                <span className="relative inline-flex items-center justify-center">
+                  <WorkflowIcon />
+                  {pendingFlowAttentionCount > 0 ? (
+                    <span className="absolute end-0 top-0 inline-flex min-w-3.5 items-center justify-center rounded-full bg-warning px-0.5 text-3xs leading-none font-semibold text-warning-foreground">
+                      {pendingFlowAttentionCount > 9 ? "9+" : pendingFlowAttentionCount}
+                    </span>
+                  ) : null}
+                </span>
+              }
+              label={
+                pendingFlowAttentionCount > 0
+                  ? gt("Flows ({count} pending)", { count: pendingFlowAttentionCount })
+                  : gt("Flows")
+              }
+              onClick={handleFlowsClick}
             />
           ) : null}
           <SidebarUtilityItem

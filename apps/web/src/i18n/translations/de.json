@@ -22018,7 +22018,7 @@
       "v": "v"
     }
   ],
-  "3d9761e81798fcd8": "Fortsetzen",
+  "3d9761e81798fcd8": "Fortführen",
   "8cebd63fc4c967d5": "Nur der fehlgeschlagene Schritt läuft erneut; zuvor Abgeschlossenes bleibt erhalten.",
   "bc1e0a2a0f1e9552": "Braucht dich",
   "5ff658b6115e1070": [
@@ -22320,5 +22320,446 @@
     }
   ],
   "9dc2461d1497faba": "T3 Code erfasst keine anonymen Nutzungsdaten.",
-  "a67577ab19544e5d": "Wie T3 Code mit deinen Daten umgeht. Die Erfassung anonymer Nutzungsdaten ist deaktiviert."
+  "a67577ab19544e5d": "Wie T3 Code mit deinen Daten umgeht. Die Erfassung anonymer Nutzungsdaten ist deaktiviert.",
+  "8a05feec5039e374": "Flows öffnen",
+  "7cab63711490579c": "Flows ({count} ausstehend)",
+  "89e38fa7df9be9b0": "Flows",
+  "6c31198372ccb2ea": "{count, plural, one {{count} Genehmigung} other {{count} Genehmigungen}}",
+  "60d481a89feeaf2d": "Flows-Brotkrumen",
+  "49c0696d11b72122": "Flows aktualisieren",
+  "d8e50434940d02af": "Daemon läuft nicht",
+  "cd01e806481aeaef": "Starte oder verbinde den t3-flow-Daemon erneut, um Workflow-Läufe anzuzeigen.",
+  "4773995f9e87f2b7": "Läufe konnten nicht geladen werden",
+  "e3ceb1f71b11b99d": "Noch keine Workflow-Läufe",
+  "7c02e3d562fb0060": "Starte einen neuen Lauf aus einem Repository mit einer .t3-flow-Workflow-Definition.",
+  "defeb9623beaa651": "Branch:",
+  "5f6f945bcbdb9943": "Inspizieren",
+  "d4d3f1846e48602f": "Flows",
+  "3659bb9fdf672c1b": "Neuer Lauf",
+  "269d3c34141fc913": "Zum Starten neuer Läufe ist die Ausführungsberechtigung erforderlich.",
+  "2710044931787425": "Warten auf Bereitschaft des t3-flow-Daemons.",
+  "2f227b05338cc407": "Installiere t3-flow in dieser Umgebung und stelle sicher, dass es im PATH liegt.",
+  "5c077e8c61aac462": [
+    "Retrying in",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "."
+  ],
+  "050d3f17bdc875ca": "Aufmerksamkeit",
+  "55c16b90d148827c": "Läufe",
+  "61a64fe8063d9879": "Abklingzeiten",
+  "ed2ea1ed27dbdb65": "Flows nicht verfügbar",
+  "e67956cf5321e699": "Verbinde eine Umgebung, die t3-flow-Orchestrierung unterstützt und Leseberechtigung gewährt.",
+  "76b54dd8d6476ac8": "Die Zwischenablage-API ist beim Kopieren des Pfads nicht verfügbar.",
+  "cbe482e5eb0d9011": "Pfad konnte nicht in die Zwischenablage kopiert werden.",
+  "9da78b128428364e": "Genehmigungskonflikt",
+  "80ceb66f39672dce": "Diese Genehmigung konnte nicht angewendet werden. Sie wurde möglicherweise bereits abgeschlossen, oder eine Voraussetzung (wie das Bestätigen nicht gestagter Konflikte oder das Zulassen einer vorzeitigen Auswahl) ist erforderlich.",
+  "0acb990c91f27f9a": "Genehmigung konnte nicht abgeschlossen werden",
+  "35a3036cf261feeb": "Die Genehmigungsanfrage ist fehlgeschlagen.",
+  "fdd5f0031216394a": "Worktree konnte nicht im Editor geöffnet werden",
+  "a4c78b82cc04dd7f": "Editor konnte nicht gestartet werden.",
+  "736dcc09d4a77dcd": "Entscheidungsnotiz",
+  "87a87b9de1490955": "Optionale Notiz für das Entscheidungsprotokoll...",
+  "d21a0750c1e64065": "Manueller Konflikt-Worktree",
+  "afb8bba375e0ff0e": "Pfad kopieren",
+  "7fd8120bba593fe6": "Nicht gestagte Konfliktlösung in diesem Worktree bestätigen",
+  "d2c58986ebaaaa99": "Zum Abschließen von Genehmigungen in dieser Umgebung ist die Ausführungsberechtigung erforderlich.",
+  "129e528642d3d1e5": "Genehmigungsentscheidung bestätigen",
+  "8c9455691285e618": [
+    "Apply decision",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    "?"
+  ],
+  "935d017635f76c12": "Wird gesendet...",
+  "4e32775ac705faf3": "Lauf {runId} inspizieren",
+  "c2939cafa691cae4": "Starte oder verbinde den t3-flow-Daemon erneut, um ausstehende Genehmigungen und Lauffehler anzuzeigen.",
+  "3df77c20ef04f463": "Warteschlange für ausstehende Aktionen konnte nicht geladen werden",
+  "2677495a56fe2bd2": "Alles erledigt",
+  "add0643f1bfead5d": "Keine ausstehenden Genehmigungen oder schwerwiegenden Lauffehler erfordern deine Aufmerksamkeit.",
+  "ee391b723b0cc50a": "Lauf inspizieren",
+  "fb77bc179bad88d8": "Varianten vergleichen",
+  "92fed0fc56eb9e8d": "Abklingzeiten konnten nicht zurückgesetzt werden",
+  "7f3ddc20e997192f": "Die Anfrage zur Abklingzeit ist fehlgeschlagen.",
+  "5cead7e607878590": "{count, plural, one {{count} Abklingzeit zurückgesetzt} other {{count} Abklingzeiten zurückgesetzt}}",
+  "0e3f1569e080b53a": "Starte oder verbinde den t3-flow-Daemon erneut, um Provider-Abklingzeiten anzuzeigen.",
+  "eb87032ba003b7eb": "Abgelaufene Abklingzeiten anzeigen",
+  "bb7ae6ab8531f22d": "Alle löschen",
+  "410e8785e5f1846b": "Abklingzeiten konnten nicht geladen werden",
+  "c167e7781ebfd68b": "Keine Abklingzeiten",
+  "bdf1a447fa8320c2": "Alle Provider und Modelle sind derzeit für die Planung verfügbar.",
+  "52d0aad8b2121b6d": "Profil",
+  "35dfd187a3f73c68": "Typ",
+  "d6c6785efcb57d23": "Verbleibend",
+  "b8ee31bb4f485919": "Grund",
+  "8fd76fb760f07d7b": "Aktionen",
+  "cc56385c4822c684": "Abgelaufen",
+  "4f113bb0bc732b3d": "Zurücksetzen",
+  "515f9b30a902ab79": "Alle Provider-Abklingzeiten zurücksetzen?",
+  "00c2f5b7c2838e50": "Provider-Abklingzeit zurücksetzen?",
+  "6162171e0f101289": "Dadurch werden alle aktiven Provider- und Modell-Abklingzeiten entfernt, sodass sie sofort wieder geplant werden können.",
+  "f6e45cbea9591023": [
+    "Abklingzeit für ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "k": "_gt_value_3",
+          "v": "v"
+        }
+      ]
+    },
+    " zurücksetzen?"
+  ],
+  "c6c7ed624dcef989": "Wird zurückgesetzt...",
+  "b79e86dd39eb2548": "Workflow-DAG",
+  "c8f10d28dead0ebb": "Genehmigung ausstehend",
+  "5a168d5cc5f19fb9": "Keine Knoten in diesem Lauf",
+  "d84a6eb72008cb18": "Der Workflow-Graph hat noch keine Knoten materialisiert.",
+  "884c277b2f05e9a9": [
+    "#",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "a42c3f8ae084f3f5": "Vergleichen",
+  "72ab13d7c142719c": "Die Zwischenablage-API ist beim Kopieren des Commit-SHA nicht verfügbar.",
+  "0b4c34a55adb3962": "Commit-SHA konnte nicht in die Zwischenablage kopiert werden.",
+  "8516ae7677d26ca3": "Knoten konnte nicht abgebrochen werden",
+  "de7ec10d3834c586": "Knoten konnte nicht erneut geöffnet werden",
+  "38dd30a0fc7a4ee5": "Die Knotenanfrage ist fehlgeschlagen.",
+  "decbbba71b5e4be9": "Basis",
+  "cf44ffc2fab62b6a": "Kandidat",
+  "26aeccb614ec69f1": "Akzeptiert",
+  "5121b679e80c726e": "Diff konnte nicht geladen werden",
+  "9e5c1b36082b8bd9": "Für diesen Knoten ist noch kein Git-Diff verfügbar.",
+  "d82aa5b5249e33fd": "Diff gekürzt",
+  "42b86b4a803357c2": [
+    "Gesamtgröße des Diffs beträgt ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " Bytes; gekürzter Patch wird angezeigt."
+  ],
+  "fc7969e0c9b34a1e": "Binär",
+  "b05a9123b374cdb9": "Für diesen Knoten wurden keine Artefakte aufgezeichnet.",
+  "87b569a5f43b2f24": [
+    "Versuch #",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "541ee9f0c01e3883": "Gekürzt",
+  "00513a3b28638818": "Ansehen",
+  "f9cd6a71a4444b30": "Artefakt konnte nicht geladen werden",
+  "592c10f7fa0a9f88": "Artefaktinhalt bei 256 KiB gekürzt",
+  "4169f7aec5c22513": [
+    "Gesamtgröße des Artefakts: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " Bytes."
+  ],
+  "eacf5f04e84e3310": "Knoten konnte nicht geladen werden",
+  "b02eb8c55a2f9ca8": "Knoten abbrechen",
+  "c6bf073bddff3f3d": "Knoten erneut öffnen",
+  "378491add2331b44": "Abbruchgrund",
+  "495c54bd0a045c05": "Zulässige Pfade",
+  "4981e5bb12abc3ce": "Genehmigung ausstehend",
+  "13d8c018d5f14f85": "Versuche",
+  "fcbce7a967704a9e": "Diff",
+  "34747f291bdc0d6f": "Artefakte",
+  "3e631da6f7af08bd": "Fan-Out-Pläne",
+  "726dff0a816b0145": "Noch keine Versuche aufgezeichnet.",
+  "c029c80b07958917": [
+    "in ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (cached",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ") / out ",
+    {
+      "i": 3,
+      "k": "_gt_value_3",
+      "v": "v"
+    }
+  ],
+  "48a39d12e42cbe54": "Hilfsläufe",
+  "a4d207a5f69180a1": "Gestartet",
+  "b001cf3e9d79fa8b": "Vorgemerkt",
+  "939c864c8d620c6b": "Knoten abbrechen?",
+  "ee09c757f2307493": "Knoten erneut öffnen?",
+  "719bb97367f8225f": [
+    "Cancel node",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "and stop any running attempts?"
+  ],
+  "1a7477a62f196285": [
+    "Reopen node",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    "? Downstream accepted nodes may become stale."
+  ],
+  "c61ae7c1d70d21e1": "Flow-Genehmigung erforderlich",
+  "f2d7b68d93124dc5": "Flow-Lauffehler",
+  "5c47c47e0c1ae07c": "Ausstehend",
+  "d45d0de6f28f835f": "Basis wird synthetisiert",
+  "faabf3743d203a13": "Konflikt wird gelöst",
+  "b287f571a0842cf8": "Worktree wird vorbereitet",
+  "0f5e11fd4c48adf2": "Läuft",
+  "86f6263b8538883a": "Snapshot wird erstellt",
+  "0a3a74ded69f7f65": "Gates werden geprüft",
+  "09a41891b7d09edd": "Wird akzeptiert",
+  "5dd4e8e361e37e7e": "Wiederholung ausstehend",
+  "7858c3f27003de9d": "Wartet auf Review",
+  "5db06a5ee8dc100d": "Akzeptiert",
+  "d44c02e3f0fdb45a": "Veraltet",
+  "5f3c02bdebf6a8db": "Abgebrochen",
+  "3c4d0da61e07e960": "Läuft",
+  "9e68b3365e0c22c0": "Pausiert",
+  "28babb74eb16cce0": "Wartet auf Review",
+  "9c9c17642cb0adf5": "Abgeschlossen",
+  "9d912477b113fc36": "Fehlgeschlagen",
+  "622dacfbbca6a9af": "Abgebrochen",
+  "37f6d19ce84eb2bd": "Niedriges Risiko",
+  "8a6e2fc594b960f2": "Mittleres Risiko",
+  "74e31165afd9c5ad": "Hohes Risiko",
+  "be5e29c669e933af": "Gate-Genehmigung",
+  "ecaea7ace8a41755": "Merge-Konflikt",
+  "006c3801a79dc5bb": "Schutzschalter",
+  "50f78c74ac28b6b6": "Entscheidung",
+  "428f95def07c4a58": "Fehlerbehebung",
+  "14fe9e325c9cbd5a": "Aufgabe",
+  "9a4be97b84fbc909": "Selektor",
+  "c09b94a80a029cee": "Konfliktlöser",
+  "90a5ec9118935de8": "Review",
+  "fe51ac093a94a0df": "Daemon läuft",
+  "b8151bce26a36df1": "Daemon startet",
+  "09ea0d8d16d319ab": "Daemon gestoppt",
+  "8e0f4bb28551e999": "Daemon wird neu gestartet",
+  "b377d6a74a5a7b95": "Daemon nicht verfügbar",
+  "680616db47540b3e": "Die t3-flow-CLI konnte in dieser Umgebung nicht gefunden werden.",
+  "ce9c2e5731fdd16e": "Die Node.js-Version erfüllt nicht die Anforderung des t3-flow-Daemons.",
+  "081c7871d16b7854": "Der t3-flow-Daemon ist durch eine andere laufende Instanz gesperrt.",
+  "484de3e28fb559cf": "Der t3-flow-Daemon konnte nicht gestartet werden.",
+  "601c4675183da049": "Zeitüberschreitung beim Warten auf die Bereitschaft des t3-flow-Daemons.",
+  "59047b92df662ac2": "Die Protokollversion des t3-flow-Daemons stimmt nicht mit diesem Server überein.",
+  "a7e7ffca99e46d67": "Der t3-flow-Daemon wurde unerwartet beendet.",
+  "e28496caf419643d": "Aktiv",
+  "71ea2c3392c9231c": "Bereit zum Abschließen",
+  "6c0a63879363d5d2": "Blockiert",
+  "4ed4ec8bc357e07a": "Verbindet",
+  "f1e6cac464028e0a": "Die Zwischenablage-API ist beim Kopieren der Branch-Referenz nicht verfügbar.",
+  "aa8a6f1d3c89320f": "Branch-Referenz konnte nicht in die Zwischenablage kopiert werden.",
+  "4d298152fbeb2767": "Lauf-Aktion fehlgeschlagen",
+  "53946caa6c86ac5f": "Der Lauf-Befehl ist fehlgeschlagen.",
+  "53b2437836514cab": "{count, plural, one {{count} ausstehende Genehmigung} other {{count} ausstehende Genehmigungen}}",
+  "cb6af3b1f18e1069": "Zurück zu den Läufen",
+  "900464775d88dcd1": "Lauf konnte nicht geladen werden",
+  "6848686ec40ee487": "Pausieren",
+  "3a21b0fc68b2c9b4": "Fortsetzen",
+  "e16f6da50681f5e1": "Lauf abbrechen",
+  "3c6c746fd9d96b14": "In Warteschlange",
+  "786097bc98d4ebb2": "Ziel-Branch:",
+  "a0df387e0f9fe894": "Benutzer-Branch unberührt",
+  "13c7a23521e40d76": "Finale Ref:",
+  "d25104d5746b110b": "Budget:",
+  "ad748bd62f9be59a": "Laufzeit:",
+  "33966e5c5c52b561": "Aktualisiert:",
+  "f06b48e31c36e33e": "Letzter Daemon-Lauffehler",
+  "37b85be12f51175a": "Flow-Lauf abbrechen?",
+  "54beb35ea9238cff": [
+    "Stop all running attempts for",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "and mark this run as cancelled?"
+  ],
+  "6ae29e473b55fdb2": "Weiterlaufen lassen",
+  "e2a424d983dd2337": "Wird abgebrochen...",
+  "d037d820e4f4f333": "Ereignisse filtern",
+  "fb088e20e6ab5802": "Nach Ereignistyp oder Knoten-ID filtern...",
+  "b1db59df537c9a6f": "{count, plural, one {{count} Ereignis} other {{count} Ereignisse}}",
+  "38667019d0dd761f": "Limit für Live-Ereignisstreams erreicht",
+  "9e6855c4f093ac12": "Auf diesem Daemon sind zu viele aktive Ereignisstreams geöffnet (max. 8). Schließe ein anderes Live-Protokoll, um diesen Lauf zu streamen.",
+  "44771d10f1ea7ebc": [
+    "Stream neu synchronisiert (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
+  "3bc7e2f34a785f9d": "Ereignisse wurden nach einer Stream-Verzögerung oder Neuverbindung neu synchronisiert.",
+  "dc6673cc06cd93b0": [
+    "Die neuesten ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " gepufferten Ereignisse werden angezeigt."
+  ],
+  "45daba914c28e0da": "Warten auf Lauf-Ereignisse...",
+  "6741addfeb3a31d9": "Keine Ereignisse entsprechen diesem Filter.",
+  "b7cf8126e620610a": "Live-Lauf-Ereignisprotokoll",
+  "c2b0633f1edd36d3": "Diese Genehmigung wurde bereits abgeschlossen",
+  "5ac4a644e5d3f748": "Gewinner konnte nicht ausgewählt werden",
+  "e78a652e42b347e2": "Selektor konnte nicht aufgelöst werden.",
+  "fd9fe97cf4d1330f": "Auswahlnotiz",
+  "250dda3a14faa04e": "Optionale Notiz...",
+  "35990f4ebf4d7b60": "Gewinner",
+  "8a0136b08bef3cba": "Gewinner auswählen",
+  "0d044d4bfde74082": "Kein Diff verfügbar.",
+  "83b7f6c21d674fb1": [
+    "Patch gekürzt (gesamt ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " Bytes)."
+  ],
+  "18053178da811c6d": "Variantenvergleich konnte nicht geladen werden",
+  "0184dfdade68d9f5": [
+    "Ausgewählter Gewinner: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9798fe62343d1f0d": "Alle Varianten abgeschlossen",
+  "a0fe84dd2d1d33bc": "Alle Kandidaten-Branches sind abgeschlossen und bereit zum Vergleich.",
+  "33c14a61dc841b5e": "Varianten noch in Bearbeitung",
+  "f044915b1f246439": "Einige Varianten sind noch nicht abgeschlossen.",
+  "94408f36e3eea831": "Vorzeitige Auswahl zulassen, bevor alle Varianten abgeschlossen sind",
+  "ca742a265bef1f15": "Gewinnerauswahl bestätigen",
+  "098cf5bef0cd4cc6": [
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " als gewinnende Implementierung für diesen Selektor auswählen?"
+  ],
+  "68525bc52ff61896": "Wird ausgewählt...",
+  "52af672d65aa058e": "Gewinner bestätigen",
+  "10b62e356cc14802": "Selektor-Varianten vergleichen",
+  "38d22a6881fa4b6b": "Flow-Lauf konnte nicht gestartet werden",
+  "83b77c6ff6236293": "Lauf konnte nicht gestartet werden.",
+  "e1390efb70160c30": "Registriertes Projekt",
+  "34e3ae9cfea349c1": "Projekt auswählen...",
+  "d9a4d7c92fbb7213": "/pfad/zum/repository",
+  "45eecf6a2650b94f": "{count, plural, one {{count} Knoten} other {{count} Knoten}}",
+  "867b556521a1e394": "main",
+  "f1b79ec7eaf325fc": "HEAD",
+  "c1980bfe3bf84b53": "z. B. claude:sonnet-4-5",
+  "1c740d317b95fe7e": "Neuen Flow-Lauf starten",
+  "f3e85a8d5d90b5ed": [
+    "Choose a repository and workflow from",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": ".t3-flow/workflows/"
+    },
+    "."
+  ],
+  "468ae65a1eb4f07d": "Registriertes Projekt",
+  "98cb0e85a7945b2f": "Repository-Pfad",
+  "7f9e7e823556e92e": "Gefundene Workflows",
+  "35a8c6a5dc207da4": "Workflows konnten nicht aufgelistet werden",
+  "fb272563d53fc710": [
+    "Keine Workflows unter ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": ".t3-flow/workflows/"
+    },
+    " gefunden."
+  ],
+  "32a61a30b5d7f148": "Gültig",
+  "0c45d9e97383d390": "Ungültig",
+  "40b2ea1c702155ba": "Ziel-Branch (optional)",
+  "7a1c50928f8b4ede": "Commit-SHA (optional)",
+  "9dc9de06db37a46f": "Standard-Provider-Ziel (optional)",
+  "1e8c8355c29b73b8": "Ausführung sofort starten",
+  "d767248f5efc3505": "Wird gestartet...",
+  "c5d29d5f37072e2e": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " starten"
+  ],
+  "f6c518449a48ca68": "Lauf starten"
 }

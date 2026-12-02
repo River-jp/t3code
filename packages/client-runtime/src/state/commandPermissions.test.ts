@@ -36,6 +36,7 @@ import { createCommandPermissions } from "./commandPermissions.ts";
 import { createEnvironmentRpcCommand, runAtomCommand } from "./runtime.ts";
 import { AVAILABLE_CONNECTION_STATE, BearerConnectionTarget } from "../connection/model.ts";
 import { createPeerLinkEnvironmentAtoms } from "./peerLinks.ts";
+import { createT3FlowEnvironmentAtoms } from "./t3Flow.ts";
 
 vi.mock("./session.ts", () => ({
   createEnvironmentSessionAtoms: () => ({ sessionStateAtom: sessions }),
@@ -642,4 +643,50 @@ it.effect("rejects protected unary and streamed RPCs outside a guarded command",
     expect(streamed._tag).toBe("EnvironmentAuthorizationError");
     expect(writes).toBe(0);
   }),
+);
+
+it.effect.each([
+  { name: "startRun", method: WS_METHODS.t3FlowStartRun },
+  { name: "resumeRun", method: WS_METHODS.t3FlowResumeRun },
+  { name: "pauseRun", method: WS_METHODS.t3FlowPauseRun },
+  { name: "unpauseRun", method: WS_METHODS.t3FlowUnpauseRun },
+  { name: "cancelRun", method: WS_METHODS.t3FlowCancelRun },
+  { name: "cancelNode", method: WS_METHODS.t3FlowCancelNode },
+  { name: "reopenNode", method: WS_METHODS.t3FlowReopenNode },
+  { name: "resolveApproval", method: WS_METHODS.t3FlowResolveApproval },
+  { name: "clearCooldowns", method: WS_METHODS.t3FlowClearCooldowns },
+] as const)(
+  "requires AuthOrchestrationOperateScope for t3Flow.$name ($method)",
+  ({ name, method }) =>
+    Effect.gen(function* () {
+      const registry = yield* setup;
+      const t3Flow = createT3FlowEnvironmentAtoms(runtime);
+      const command = t3Flow[name];
+      const permissions = createCommandPermissions(runtime, method);
+
+      registry.set(
+        sessions(env),
+        AsyncResult.success({
+          ...grant(false),
+          scopes: [AuthOrchestrationReadScope],
+          permissions: [AuthOrchestrationReadScope],
+        }),
+      );
+      expect(command.requiredScopes()).toEqual([AuthOrchestrationOperateScope]);
+      expect(registry.get(command.permissionAtom(env))).toBe(false);
+      expect(registry.get(permissions.permissionAtom(env))).toBe(false);
+      const denied = yield* permissions.authorize(registry, env).pipe(Effect.flip);
+      expect(denied._tag).toBe("EnvironmentAuthorizationError");
+
+      registry.set(sessions(env), AsyncResult.success(grant(true)));
+      expect(registry.get(command.permissionAtom(env))).toBe(true);
+      expect(registry.get(permissions.permissionAtom(env))).toBe(true);
+      yield* permissions.authorize(registry, env);
+
+      registry.set(sessions(other), AsyncResult.success(grant(false)));
+      expect(registry.get(command.permissionAtom(other))).toBe(false);
+      expect((yield* permissions.authorize(registry, other).pipe(Effect.flip))._tag).toBe(
+        "EnvironmentAuthorizationError",
+      );
+    }),
 );

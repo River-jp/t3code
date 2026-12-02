@@ -1,4 +1,5 @@
 import {
+  isT3FlowGlobalInvalidationEventType,
   T3FlowError,
   T3FlowStoredEvent,
   type T3FlowArtifactResult,
@@ -38,6 +39,7 @@ import {
   type T3FlowSelectorCompareResult,
   type T3FlowStartRunInput,
   type T3FlowStartRunResult,
+  type T3FlowSubscribeEventsInput,
   type T3FlowSubscribeRunEventsInput,
   type T3FlowUnpauseRunInput,
   type T3FlowWorkflowListResult,
@@ -145,7 +147,9 @@ export class T3FlowDaemonService extends Context.Service<
     readonly listCooldowns: (
       input: T3FlowListCooldownsInput,
     ) => Effect.Effect<T3FlowCooldownListResult, T3FlowError>;
-    readonly subscribeEvents: Stream.Stream<T3FlowGlobalStreamEvent, T3FlowError>;
+    readonly subscribeEvents: (
+      input: T3FlowSubscribeEventsInput,
+    ) => Stream.Stream<T3FlowGlobalStreamEvent, T3FlowError>;
     readonly subscribeRunEvents: (
       input: T3FlowSubscribeRunEventsInput,
     ) => Stream.Stream<T3FlowRunStreamEvent, T3FlowError>;
@@ -391,6 +395,7 @@ const make = Effect.gen(function* () {
   const stateRef = yield* SynchronizedRef.make<SupervisorState>({ _tag: "Stopped" });
   const daemonStateSignal = yield* PubSub.sliding<void>(4);
   const globalSubscribers = new Set<Queue.Queue<T3FlowGlobalStreamEvent, Cause.Done>>();
+  const activeGlobalSubscribers = new Set<Queue.Queue<T3FlowGlobalStreamEvent, Cause.Done>>();
   const runStartHints = new Map<string, Set<{ readonly startSeq: number }>>();
   let serviceClosing = false;
   const isServiceClosing = () => serviceClosing;
@@ -403,6 +408,7 @@ const make = Effect.gen(function* () {
         Queue.endUnsafe(queue);
       }
       globalSubscribers.clear();
+      activeGlobalSubscribers.clear();
     }),
   );
 
@@ -907,7 +913,7 @@ const make = Effect.gen(function* () {
               yield* PubSub.take(sub).pipe(Effect.timeoutOption(Duration.millis(waitMs)));
               continue;
             }
-            if (globalSubscribers.size > 0 && !isServiceClosing()) {
+            if (activeGlobalSubscribers.size > 0 && !isServiceClosing()) {
               yield* maybeTriggerLazyStart;
               const afterState = yield* SynchronizedRef.get(stateRef);
               if (afterState._tag === "Running") {
@@ -958,6 +964,7 @@ const make = Effect.gen(function* () {
                     const wrapped = decodeGlobalWrappedEvent(parsed);
                     if (Option.isSome(wrapped)) {
                       const ev = wrapped.value.event;
+                      if (!isT3FlowGlobalInvalidationEventType(ev.type)) return;
                       yield* pushGlobalEvent({
                         kind: "run.changed",
                         runId: ev.runId,
@@ -1156,6 +1163,17 @@ const make = Effect.gen(function* () {
   ): Effect.Effect<A, T3FlowError> =>
     ensureStarted().pipe(Effect.flatMap((handle) => fn(handle.endpoint)));
 
+  const withRunningDaemon = <A>(
+    fn: (endpoint: T3FlowDaemonClient.DaemonEndpoint) => Effect.Effect<A, T3FlowError>,
+  ): Effect.Effect<A, T3FlowError> =>
+    SynchronizedRef.get(stateRef).pipe(
+      Effect.flatMap((state) =>
+        state._tag === "Running"
+          ? fn(state.handle.endpoint)
+          : Effect.fail(new T3FlowError({ code: "unavailable" })),
+      ),
+    );
+
   const status = Effect.gen(function* () {
     const state = yield* SynchronizedRef.get(stateRef);
     if (state._tag === "Running") {
@@ -1177,29 +1195,41 @@ const make = Effect.gen(function* () {
     return yield* getCachedStatus;
   }).pipe(Effect.withSpan("T3FlowDaemonService.status"));
 
-  const subscribeEvents: Stream.Stream<T3FlowGlobalStreamEvent, T3FlowError> = Stream.unwrap(
-    Effect.gen(function* () {
-      const queue = yield* Queue.bounded<T3FlowGlobalStreamEvent, Cause.Done>(
-        MAX_GLOBAL_SUBSCRIBER_QUEUE,
-      );
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          globalSubscribers.add(queue);
-        }),
-        () =>
+  const subscribeEvents = (
+    input: T3FlowSubscribeEventsInput,
+  ): Stream.Stream<T3FlowGlobalStreamEvent, T3FlowError> =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const isActiveSubscriber = input.startDaemon === true;
+        const queue = yield* Queue.bounded<T3FlowGlobalStreamEvent, Cause.Done>(
+          MAX_GLOBAL_SUBSCRIBER_QUEUE,
+        );
+        yield* Effect.acquireRelease(
           Effect.sync(() => {
-            globalSubscribers.delete(queue);
+            globalSubscribers.add(queue);
+            if (isActiveSubscriber) {
+              activeGlobalSubscribers.add(queue);
+            }
           }),
-      );
-      const currentStatus = yield* getCachedStatus;
-      const ts = yield* Clock.currentTimeMillis;
-      Queue.offerUnsafe(queue, { kind: "daemon.status", status: currentStatus });
-      Queue.offerUnsafe(queue, { kind: "resync", reason: "subscribed", ts: Math.max(1, ts) });
-      yield* maybeTriggerLazyStart;
-      yield* RcMap.get(globalSseRcMap, "global");
-      return Stream.fromQueue(queue);
-    }),
-  );
+          () =>
+            Effect.sync(() => {
+              globalSubscribers.delete(queue);
+              if (isActiveSubscriber) {
+                activeGlobalSubscribers.delete(queue);
+              }
+            }),
+        );
+        const currentStatus = yield* getCachedStatus;
+        const ts = yield* Clock.currentTimeMillis;
+        Queue.offerUnsafe(queue, { kind: "daemon.status", status: currentStatus });
+        Queue.offerUnsafe(queue, { kind: "resync", reason: "subscribed", ts: Math.max(1, ts) });
+        if (isActiveSubscriber) {
+          yield* maybeTriggerLazyStart;
+        }
+        yield* RcMap.get(globalSseRcMap, "global");
+        return Stream.fromQueue(queue);
+      }),
+    );
 
   const subscribeRunEvents = (
     input: T3FlowSubscribeRunEventsInput,
@@ -1256,7 +1286,9 @@ const make = Effect.gen(function* () {
       withDaemon((endpoint) => T3FlowDaemonClient.getArtifact(endpoint, input)),
     ),
     getAttention: Effect.fn("T3FlowDaemonService.getAttention")((input) =>
-      withDaemon((endpoint) => T3FlowDaemonClient.getAttention(endpoint, input)),
+      input.startDaemon === true
+        ? withDaemon((endpoint) => T3FlowDaemonClient.getAttention(endpoint, input))
+        : withRunningDaemon((endpoint) => T3FlowDaemonClient.getAttention(endpoint, input)),
     ),
     listCooldowns: Effect.fn("T3FlowDaemonService.listCooldowns")((input) =>
       withDaemon((endpoint) => T3FlowDaemonClient.listCooldowns(endpoint, input)),

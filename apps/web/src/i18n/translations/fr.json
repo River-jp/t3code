@@ -22057,7 +22057,7 @@
       "v": "v"
     }
   ],
-  "3d9761e81798fcd8": "Reprendre",
+  "3d9761e81798fcd8": "Continuer",
   "8cebd63fc4c967d5": "Seule l’étape en échec est relancée ; ce qui s’est terminé avant est conservé.",
   "bc1e0a2a0f1e9552": "Vous attendent",
   "5ff658b6115e1070": [
@@ -22361,5 +22361,447 @@
     }
   ],
   "9dc2461d1497faba": "T3 Code ne collecte pas de données d’utilisation anonymes.",
-  "a67577ab19544e5d": "Comment T3 Code traite vos données. La collecte de données d’utilisation anonymes est désactivée."
+  "a67577ab19544e5d": "Comment T3 Code traite vos données. La collecte de données d’utilisation anonymes est désactivée.",
+  "8a05feec5039e374": "Ouvrir les flux",
+  "7cab63711490579c": "Flux ({count} en attente)",
+  "89e38fa7df9be9b0": "Flux",
+  "6c31198372ccb2ea": "{count, plural, one {{count} approbation} other {{count} approbations}}",
+  "60d481a89feeaf2d": "Fil d'Ariane des flux",
+  "49c0696d11b72122": "Actualiser les flux",
+  "d8e50434940d02af": "Le démon n'est pas en cours d'exécution",
+  "cd01e806481aeaef": "Démarrez ou reconnectez le démon t3-flow pour voir les exécutions de workflow.",
+  "4773995f9e87f2b7": "Impossible de charger les exécutions",
+  "e3ceb1f71b11b99d": "Aucune exécution de workflow pour le moment",
+  "7c02e3d562fb0060": "Démarrez une nouvelle exécution depuis un dépôt contenant une définition de workflow .t3-flow.",
+  "defeb9623beaa651": "Branche :",
+  "5f6f945bcbdb9943": "Inspecter",
+  "d4d3f1846e48602f": "Flux",
+  "3659bb9fdf672c1b": "Nouvelle exécution",
+  "269d3c34141fc913": "L'autorisation d'exploitation est requise pour démarrer de nouvelles exécutions.",
+  "2710044931787425": "En attente que le démon t3-flow soit prêt.",
+  "2f227b05338cc407": "Installez t3-flow sur cet environnement et assurez-vous qu'il est dans le PATH.",
+  "5c077e8c61aac462": [
+    "Retrying in",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "."
+  ],
+  "050d3f17bdc875ca": "À traiter",
+  "55c16b90d148827c": "Exécutions",
+  "61a64fe8063d9879": "Temporisations",
+  "ed2ea1ed27dbdb65": "Flux indisponibles",
+  "e67956cf5321e699": "Connectez un environnement prenant en charge l'orchestration t3-flow avec l'autorisation de lecture.",
+  "76b54dd8d6476ac8": "L'API du presse-papiers est indisponible lors de la copie du chemin.",
+  "cbe482e5eb0d9011": "Impossible de copier le chemin dans le presse-papiers.",
+  "9da78b128428364e": "Conflit d’approbation",
+  "80ceb66f39672dce": "Cette approbation n’a pas pu être appliquée. Elle a peut-être déjà été résolue, ou un prérequis (tel que la confirmation des conflits non indexés ou l’autorisation de la sélection anticipée) est nécessaire.",
+  "0acb990c91f27f9a": "Impossible de résoudre l'approbation",
+  "35a3036cf261feeb": "La demande d'approbation a échoué.",
+  "fdd5f0031216394a": "Impossible d'ouvrir le worktree dans l'éditeur",
+  "a4c78b82cc04dd7f": "Échec du lancement de l'éditeur.",
+  "736dcc09d4a77dcd": "Note de résolution",
+  "87a87b9de1490955": "Note facultative pour le journal de résolution...",
+  "d21a0750c1e64065": "Worktree de conflit manuel",
+  "afb8bba375e0ff0e": "Copier le chemin",
+  "7fd8120bba593fe6": "Confirmer la résolution des conflits non indexés dans ce worktree",
+  "d2c58986ebaaaa99": "L'autorisation d'exploitation est requise pour résoudre les approbations sur cet environnement.",
+  "129e528642d3d1e5": "Confirmer la décision d'approbation",
+  "8c9455691285e618": [
+    "Apply decision",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    "?"
+  ],
+  "935d017635f76c12": "Envoi...",
+  "4e32775ac705faf3": "Inspecter l'exécution {runId}",
+  "c2939cafa691cae4": "Démarrez ou reconnectez le démon t3-flow pour voir les approbations en attente et les erreurs d'exécution.",
+  "3df77c20ef04f463": "Impossible de charger la file d'attente des actions requises",
+  "2677495a56fe2bd2": "Tout est à jour",
+  "add0643f1bfead5d": "Aucune approbation en attente ni erreur critique ne nécessite votre attention.",
+  "ee391b723b0cc50a": "Inspecter l'exécution",
+  "fb77bc179bad88d8": "Comparer les variantes",
+  "92fed0fc56eb9e8d": "Impossible de réinitialiser les temporisations",
+  "7f3ddc20e997192f": "La demande de temporisation a échoué.",
+  "5cead7e607878590": "{count, plural, one {{count} temporisation réinitialisée} other {{count} temporisations réinitialisées}}",
+  "0e3f1569e080b53a": "Démarrez ou reconnectez le démon t3-flow pour inspecter les temporisations des fournisseurs.",
+  "eb87032ba003b7eb": "Afficher les temporisations expirées",
+  "bb7ae6ab8531f22d": "Tout effacer",
+  "410e8785e5f1846b": "Impossible de charger les temporisations",
+  "c167e7781ebfd68b": "Aucune temporisation",
+  "bdf1a447fa8320c2": "Tous les fournisseurs et modèles sont actuellement éligibles à la planification.",
+  "52d0aad8b2121b6d": "Profil",
+  "35dfd187a3f73c68": "Type",
+  "d6c6785efcb57d23": "Restant",
+  "b8ee31bb4f485919": "Raison",
+  "8fd76fb760f07d7b": "Actions",
+  "cc56385c4822c684": "Expirée",
+  "4f113bb0bc732b3d": "Effacer",
+  "515f9b30a902ab79": "Effacer toutes les temporisations des fournisseurs ?",
+  "00c2f5b7c2838e50": "Effacer la temporisation du fournisseur ?",
+  "6162171e0f101289": "Cela supprime toutes les temporisations actives des fournisseurs et des modèles afin qu'ils puissent être planifiés immédiatement.",
+  "f6e45cbea9591023": [
+    "Effacer la temporisation pour ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "k": "_gt_value_3",
+          "v": "v"
+        }
+      ]
+    },
+    " ?"
+  ],
+  "c6c7ed624dcef989": "Suppression...",
+  "b79e86dd39eb2548": "DAG du workflow",
+  "c8f10d28dead0ebb": "Approbation en attente",
+  "5a168d5cc5f19fb9": "Aucun nœud dans cette exécution",
+  "d84a6eb72008cb18": "Le graphe du workflow n'a encore matérialisé aucun nœud.",
+  "884c277b2f05e9a9": [
+    "#",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "a42c3f8ae084f3f5": "Comparer",
+  "72ab13d7c142719c": "L'API du presse-papiers est indisponible lors de la copie du SHA de commit.",
+  "0b4c34a55adb3962": "Impossible de copier le SHA de commit dans le presse-papiers.",
+  "8516ae7677d26ca3": "Impossible d'annuler le nœud",
+  "de7ec10d3834c586": "Impossible de rouvrir le nœud",
+  "38dd30a0fc7a4ee5": "La requête sur le nœud a échoué.",
+  "decbbba71b5e4be9": "Base",
+  "cf44ffc2fab62b6a": "Candidat",
+  "26aeccb614ec69f1": "Accepté",
+  "5121b679e80c726e": "Impossible de charger le diff",
+  "9e5c1b36082b8bd9": "Aucun diff git n'est encore disponible pour ce nœud.",
+  "d82aa5b5249e33fd": "Diff tronqué",
+  "42b86b4a803357c2": [
+    "La taille totale du diff est de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " octets ; affichage du correctif tronqué."
+  ],
+  "fc7969e0c9b34a1e": "Binaire",
+  "b05a9123b374cdb9": "Aucun artefact enregistré pour ce nœud.",
+  "87b569a5f43b2f24": [
+    "tentative #",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "541ee9f0c01e3883": "Tronqué",
+  "00513a3b28638818": "Voir",
+  "f9cd6a71a4444b30": "Impossible de charger l'artefact",
+  "592c10f7fa0a9f88": "Contenu de l'artefact tronqué à 256 Kio",
+  "4169f7aec5c22513": [
+    "La taille totale de l'artefact est de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " octets."
+  ],
+  "eacf5f04e84e3310": "Impossible de charger le nœud",
+  "b02eb8c55a2f9ca8": "Annuler le nœud",
+  "c6bf073bddff3f3d": "Rouvrir le nœud",
+  "378491add2331b44": "Motif d'arrêt",
+  "495c54bd0a045c05": "Chemins autorisés",
+  "4981e5bb12abc3ce": "Approbation en attente",
+  "13d8c018d5f14f85": "Tentatives",
+  "fcbce7a967704a9e": "Diff",
+  "34747f291bdc0d6f": "Artefacts",
+  "3e631da6f7af08bd": "Plans de déploiement",
+  "726dff0a816b0145": "Aucune tentative enregistrée pour le moment.",
+  "c029c80b07958917": [
+    "in ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (cached",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ") / out ",
+    {
+      "i": 3,
+      "k": "_gt_value_3",
+      "v": "v"
+    }
+  ],
+  "48a39d12e42cbe54": "Exécutions auxiliaires",
+  "a4d207a5f69180a1": "Lancé",
+  "b001cf3e9d79fa8b": "Préparé",
+  "939c864c8d620c6b": "Annuler le nœud ?",
+  "ee09c757f2307493": "Rouvrir le nœud ?",
+  "719bb97367f8225f": [
+    "Cancel node",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "and stop any running attempts?"
+  ],
+  "1a7477a62f196285": [
+    "Reopen node",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    "? Downstream accepted nodes may become stale."
+  ],
+  "c61ae7c1d70d21e1": "Approbation de flux requise",
+  "f2d7b68d93124dc5": "Erreur d'exécution de flux",
+  "5c47c47e0c1ae07c": "En attente",
+  "d45d0de6f28f835f": "Synthèse de la base",
+  "faabf3743d203a13": "Résolution du conflit",
+  "b287f571a0842cf8": "Préparation du worktree",
+  "0f5e11fd4c48adf2": "En cours",
+  "86f6263b8538883a": "Création de l'instantané",
+  "0a3a74ded69f7f65": "Vérification des portes",
+  "09a41891b7d09edd": "Acceptation",
+  "5dd4e8e361e37e7e": "Nouvel essai en attente",
+  "7858c3f27003de9d": "En attente de revue",
+  "5db06a5ee8dc100d": "Accepté",
+  "d44c02e3f0fdb45a": "Obsolète",
+  "5f3c02bdebf6a8db": "Annulé",
+  "3c4d0da61e07e960": "En cours",
+  "9e68b3365e0c22c0": "En pause",
+  "28babb74eb16cce0": "En attente de revue",
+  "9c9c17642cb0adf5": "Terminé",
+  "9d912477b113fc36": "Échoué",
+  "622dacfbbca6a9af": "Annulé",
+  "37f6d19ce84eb2bd": "Risque faible",
+  "8a6e2fc594b960f2": "Risque moyen",
+  "74e31165afd9c5ad": "Risque élevé",
+  "be5e29c669e933af": "Approbation de porte",
+  "ecaea7ace8a41755": "Conflit de fusion",
+  "006c3801a79dc5bb": "Disjoncteur",
+  "50f78c74ac28b6b6": "Décision",
+  "428f95def07c4a58": "Reprise sur échec",
+  "14fe9e325c9cbd5a": "Tâche",
+  "9a4be97b84fbc909": "Sélecteur",
+  "c09b94a80a029cee": "Résolveur de conflits",
+  "90a5ec9118935de8": "Revue",
+  "fe51ac093a94a0df": "Démon actif",
+  "b8151bce26a36df1": "Démarrage du démon",
+  "09ea0d8d16d319ab": "Démon arrêté",
+  "8e0f4bb28551e999": "Redémarrage du démon",
+  "b377d6a74a5a7b95": "Démon indisponible",
+  "680616db47540b3e": "La CLI t3-flow est introuvable sur cet environnement.",
+  "ce9c2e5731fdd16e": "La version de Node.js ne répond pas aux exigences du démon t3-flow.",
+  "081c7871d16b7854": "Le démon t3-flow est verrouillé par une autre instance en cours d'exécution.",
+  "484de3e28fb559cf": "Le démon t3-flow n'a pas pu démarrer.",
+  "601c4675183da049": "Le démon t3-flow a expiré avant d'être prêt.",
+  "59047b92df662ac2": "La version de protocole du démon t3-flow ne correspond pas à ce serveur.",
+  "a7e7ffca99e46d67": "Le démon t3-flow s'est arrêté de manière inattendue.",
+  "e28496caf419643d": "Actif",
+  "71ea2c3392c9231c": "Prêt à finaliser",
+  "6c0a63879363d5d2": "Bloqué",
+  "4ed4ec8bc357e07a": "Connexion",
+  "f1e6cac464028e0a": "L'API du presse-papiers est indisponible lors de la copie de la référence de branche.",
+  "aa8a6f1d3c89320f": "Impossible de copier la référence de branche dans le presse-papiers.",
+  "4d298152fbeb2767": "Échec de l'action sur l'exécution",
+  "53946caa6c86ac5f": "La commande d'exécution a échoué.",
+  "53b2437836514cab": "{count, plural, one {{count} approbation en attente} other {{count} approbations en attente}}",
+  "cb6af3b1f18e1069": "Retour aux exécutions",
+  "900464775d88dcd1": "Impossible de charger l'exécution",
+  "6848686ec40ee487": "Mettre en pause",
+  "3a21b0fc68b2c9b4": "Reprendre",
+  "e16f6da50681f5e1": "Annuler l'exécution",
+  "3c6c746fd9d96b14": "En file d'attente",
+  "786097bc98d4ebb2": "Branche cible :",
+  "a0df387e0f9fe894": "Branche utilisateur intacte",
+  "13c7a23521e40d76": "Référence finale :",
+  "d25104d5746b110b": "Budget :",
+  "ad748bd62f9be59a": "Temps écoulé :",
+  "33966e5c5c52b561": "Mis à jour :",
+  "f06b48e31c36e33e": "Dernière erreur d'exécution du démon",
+  "37b85be12f51175a": "Annuler l'exécution du flux ?",
+  "54beb35ea9238cff": [
+    "Stop all running attempts for",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "and mark this run as cancelled?"
+  ],
+  "6ae29e473b55fdb2": "Continuer l'exécution",
+  "e2a424d983dd2337": "Annulation...",
+  "d037d820e4f4f333": "Filtrer les événements",
+  "fb088e20e6ab5802": "Filtrer par type d'événement ou ID de nœud...",
+  "b1db59df537c9a6f": "{count, plural, one {{count} événement} other {{count} événements}}",
+  "38667019d0dd761f": "Limite de flux d'événements en direct atteinte",
+  "9e6855c4f093ac12": "Trop de flux d'événements actifs sont ouverts sur ce démon (max 8). Fermez un autre journal en direct pour diffuser cette exécution.",
+  "44771d10f1ea7ebc": [
+    "Flux resynchronisé (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
+  "3bc7e2f34a785f9d": "Les événements ont été resynchronisés après un retard ou une reconnexion du flux.",
+  "dc6673cc06cd93b0": [
+    "Affichage des ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " derniers événements en mémoire tampon."
+  ],
+  "45daba914c28e0da": "En attente d'événements d'exécution...",
+  "6741addfeb3a31d9": "Aucun événement ne correspond à ce filtre.",
+  "b7cf8126e620610a": "Journal d'événements en direct",
+  "c2b0633f1edd36d3": "Cette approbation a déjà été résolue",
+  "5ac4a644e5d3f748": "Impossible de sélectionner le gagnant",
+  "e78a652e42b347e2": "Impossible de résoudre le sélecteur.",
+  "fd9fe97cf4d1330f": "Note de sélection",
+  "250dda3a14faa04e": "Note facultative...",
+  "35990f4ebf4d7b60": "Gagnant",
+  "8a0136b08bef3cba": "Sélectionner le gagnant",
+  "0d044d4bfde74082": "Aucun diff disponible.",
+  "83b7f6c21d674fb1": [
+    "Correctif tronqué (total ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " octets)."
+  ],
+  "18053178da811c6d": "Impossible de charger la comparaison des variantes",
+  "0184dfdade68d9f5": [
+    "Gagnant sélectionné : ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9798fe62343d1f0d": "Toutes les variantes sont terminées",
+  "a0fe84dd2d1d33bc": "Toutes les branches candidates sont terminées et prêtes à être comparées.",
+  "33c14a61dc841b5e": "Variantes encore en cours",
+  "f044915b1f246439": "Certaines variantes ne sont pas encore terminées.",
+  "94408f36e3eea831": "Autoriser la sélection anticipée avant la fin de toutes les variantes",
+  "ca742a265bef1f15": "Confirmer la sélection du gagnant",
+  "098cf5bef0cd4cc6": [
+    "Sélectionner ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " comme implémentation gagnante pour ce sélecteur ?"
+  ],
+  "68525bc52ff61896": "Sélection...",
+  "52af672d65aa058e": "Confirmer le gagnant",
+  "10b62e356cc14802": "Comparer les variantes du sélecteur",
+  "38d22a6881fa4b6b": "Impossible de démarrer l'exécution du flux",
+  "83b77c6ff6236293": "Échec du démarrage de l'exécution.",
+  "e1390efb70160c30": "Projet enregistré",
+  "34e3ae9cfea349c1": "Sélectionner un projet...",
+  "d9a4d7c92fbb7213": "/chemin/vers/le/dépôt",
+  "45eecf6a2650b94f": "{count, plural, one {{count} nœud} other {{count} nœuds}}",
+  "867b556521a1e394": "main",
+  "f1b79ec7eaf325fc": "HEAD",
+  "c1980bfe3bf84b53": "ex. claude:sonnet-4-5",
+  "1c740d317b95fe7e": "Démarrer une nouvelle exécution de flux",
+  "f3e85a8d5d90b5ed": [
+    "Choose a repository and workflow from",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": ".t3-flow/workflows/"
+    },
+    "."
+  ],
+  "468ae65a1eb4f07d": "Projet enregistré",
+  "98cb0e85a7945b2f": "Chemin du dépôt",
+  "7f9e7e823556e92e": "Workflows détectés",
+  "35a8c6a5dc207da4": "Impossible de lister les workflows",
+  "fb272563d53fc710": [
+    "Aucun workflow trouvé sous ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": ".t3-flow/workflows/"
+    },
+    "."
+  ],
+  "32a61a30b5d7f148": "Valide",
+  "0c45d9e97383d390": "Invalide",
+  "40b2ea1c702155ba": "Branche cible (facultatif)",
+  "7a1c50928f8b4ede": "SHA de commit (facultatif)",
+  "9dc9de06db37a46f": "Cible de fournisseur par défaut (facultatif)",
+  "1e8c8355c29b73b8": "Démarrer l'exécution immédiatement",
+  "d767248f5efc3505": "Démarrage...",
+  "c5d29d5f37072e2e": [
+    "Démarrer ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "f6c518449a48ca68": "Démarrer l'exécution"
 }

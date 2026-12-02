@@ -21942,7 +21942,7 @@
       "v": "v"
     }
   ],
-  "3d9761e81798fcd8": "Reanudar",
+  "3d9761e81798fcd8": "Continuar",
   "8cebd63fc4c967d5": "Solo se vuelve a ejecutar el paso que falló; lo que terminó antes se conserva.",
   "bc1e0a2a0f1e9552": "Te necesitan",
   "5ff658b6115e1070": [
@@ -22252,5 +22252,447 @@
     }
   ],
   "9dc2461d1497faba": "T3 Code no recopila datos de uso anónimos.",
-  "a67577ab19544e5d": "Cómo trata T3 Code tus datos. La recopilación de datos de uso anónimos está desactivada."
+  "a67577ab19544e5d": "Cómo trata T3 Code tus datos. La recopilación de datos de uso anónimos está desactivada.",
+  "8a05feec5039e374": "Abrir flujos",
+  "7cab63711490579c": "Flujos ({count} pendientes)",
+  "89e38fa7df9be9b0": "Flujos",
+  "6c31198372ccb2ea": "{count, plural, one {{count} aprobación} other {{count} aprobaciones}}",
+  "60d481a89feeaf2d": "Ruta de flujos",
+  "49c0696d11b72122": "Actualizar flujos",
+  "d8e50434940d02af": "El daemon no está en ejecución",
+  "cd01e806481aeaef": "Inicia o vuelve a conectar el daemon de t3-flow para ver las ejecuciones de flujo.",
+  "4773995f9e87f2b7": "No se pudieron cargar las ejecuciones",
+  "e3ceb1f71b11b99d": "Aún no hay ejecuciones de flujo",
+  "7c02e3d562fb0060": "Inicia una nueva ejecución desde un repositorio con una definición de flujo .t3-flow.",
+  "defeb9623beaa651": "Rama:",
+  "5f6f945bcbdb9943": "Inspeccionar",
+  "d4d3f1846e48602f": "Flujos",
+  "3659bb9fdf672c1b": "Nueva ejecución",
+  "269d3c34141fc913": "Se requiere permiso de operación para iniciar nuevas ejecuciones.",
+  "2710044931787425": "Esperando a que el daemon de t3-flow esté listo.",
+  "2f227b05338cc407": "Instala t3-flow en este entorno y asegúrate de que esté en PATH.",
+  "5c077e8c61aac462": [
+    "Retrying in",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "."
+  ],
+  "050d3f17bdc875ca": "Atención",
+  "55c16b90d148827c": "Ejecuciones",
+  "61a64fe8063d9879": "Enfriamientos",
+  "ed2ea1ed27dbdb65": "Flujos no disponibles",
+  "e67956cf5321e699": "Conecta un entorno que admita la orquestación t3-flow y otorgue permiso de lectura.",
+  "76b54dd8d6476ac8": "La API del portapapeles no está disponible al copiar la ruta.",
+  "cbe482e5eb0d9011": "No se pudo copiar la ruta al portapapeles.",
+  "9da78b128428364e": "Conflicto de aprobación",
+  "80ceb66f39672dce": "No se pudo aplicar esta aprobación. Es posible que ya se haya resuelto o que falte un requisito previo (como confirmar conflictos no preparados o permitir la selección anticipada).",
+  "0acb990c91f27f9a": "No se pudo resolver la aprobación",
+  "35a3036cf261feeb": "La solicitud de aprobación falló.",
+  "fdd5f0031216394a": "No se pudo abrir el worktree en el editor",
+  "a4c78b82cc04dd7f": "No se pudo iniciar el editor.",
+  "736dcc09d4a77dcd": "Nota de resolución",
+  "87a87b9de1490955": "Nota opcional para el registro de resolución...",
+  "d21a0750c1e64065": "Worktree de conflicto manual",
+  "afb8bba375e0ff0e": "Copiar ruta",
+  "7fd8120bba593fe6": "Confirmar la resolución de conflictos no preparados en este worktree",
+  "d2c58986ebaaaa99": "Se requiere permiso de operación para resolver aprobaciones en este entorno.",
+  "129e528642d3d1e5": "Confirmar decisión de aprobación",
+  "8c9455691285e618": [
+    "Apply decision",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    "?"
+  ],
+  "935d017635f76c12": "Enviando...",
+  "4e32775ac705faf3": "Inspeccionar ejecución {runId}",
+  "c2939cafa691cae4": "Inicia o vuelve a conectar el daemon de t3-flow para ver aprobaciones pendientes y errores de ejecución.",
+  "3df77c20ef04f463": "No se pudo cargar la cola de atención",
+  "2677495a56fe2bd2": "Todo al día",
+  "add0643f1bfead5d": "No hay aprobaciones pendientes ni errores fatales que requieran tu atención.",
+  "ee391b723b0cc50a": "Inspeccionar ejecución",
+  "fb77bc179bad88d8": "Comparar variantes",
+  "92fed0fc56eb9e8d": "No se pudieron limpiar los enfriamientos",
+  "7f3ddc20e997192f": "La solicitud de enfriamiento falló.",
+  "5cead7e607878590": "{count, plural, one {Se limpió {count} enfriamiento} other {Se limpiaron {count} enfriamientos}}",
+  "0e3f1569e080b53a": "Inicia o vuelve a conectar el daemon de t3-flow para inspeccionar los enfriamientos de proveedores.",
+  "eb87032ba003b7eb": "Mostrar enfriamientos expirados",
+  "bb7ae6ab8531f22d": "Limpiar todo",
+  "410e8785e5f1846b": "No se pudieron cargar los enfriamientos",
+  "c167e7781ebfd68b": "Sin enfriamientos",
+  "bdf1a447fa8320c2": "Todos los proveedores y modelos están disponibles para programación en este momento.",
+  "52d0aad8b2121b6d": "Perfil",
+  "35dfd187a3f73c68": "Tipo",
+  "d6c6785efcb57d23": "Restante",
+  "b8ee31bb4f485919": "Motivo",
+  "8fd76fb760f07d7b": "Acciones",
+  "cc56385c4822c684": "Expirado",
+  "4f113bb0bc732b3d": "Limpiar",
+  "515f9b30a902ab79": "¿Limpiar todos los enfriamientos de proveedores?",
+  "00c2f5b7c2838e50": "¿Limpiar enfriamiento del proveedor?",
+  "6162171e0f101289": "Esto elimina todos los enfriamientos activos de proveedores y modelos para que puedan programarse de inmediato.",
+  "f6e45cbea9591023": [
+    "¿Limpiar enfriamiento de ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "k": "_gt_value_2",
+          "v": "v"
+        },
+        " / ",
+        {
+          "i": 3,
+          "k": "_gt_value_3",
+          "v": "v"
+        }
+      ]
+    },
+    "?"
+  ],
+  "c6c7ed624dcef989": "Limpiando...",
+  "b79e86dd39eb2548": "DAG del flujo",
+  "c8f10d28dead0ebb": "Aprobación pendiente",
+  "5a168d5cc5f19fb9": "No hay nodos en esta ejecución",
+  "d84a6eb72008cb18": "El grafo del flujo aún no ha materializado ningún nodo.",
+  "884c277b2f05e9a9": [
+    "#",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "a42c3f8ae084f3f5": "Comparar",
+  "72ab13d7c142719c": "La API del portapapeles no está disponible al copiar el SHA del commit.",
+  "0b4c34a55adb3962": "No se pudo copiar el SHA del commit al portapapeles.",
+  "8516ae7677d26ca3": "No se pudo cancelar el nodo",
+  "de7ec10d3834c586": "No se pudo reabrir el nodo",
+  "38dd30a0fc7a4ee5": "La solicitud del nodo falló.",
+  "decbbba71b5e4be9": "Base",
+  "cf44ffc2fab62b6a": "Candidato",
+  "26aeccb614ec69f1": "Aceptado",
+  "5121b679e80c726e": "No se pudo cargar el diff",
+  "9e5c1b36082b8bd9": "Todavía no hay ningún diff de git disponible para este nodo.",
+  "d82aa5b5249e33fd": "Diff truncado",
+  "42b86b4a803357c2": [
+    "El tamaño total del diff es de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " bytes; se muestra el parche truncado."
+  ],
+  "fc7969e0c9b34a1e": "Binario",
+  "b05a9123b374cdb9": "No se registraron artefactos para este nodo.",
+  "87b569a5f43b2f24": [
+    "intento #",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "541ee9f0c01e3883": "Truncado",
+  "00513a3b28638818": "Ver",
+  "f9cd6a71a4444b30": "No se pudo cargar el artefacto",
+  "592c10f7fa0a9f88": "Contenido del artefacto truncado a 256 KiB",
+  "4169f7aec5c22513": [
+    "El tamaño completo del artefacto es de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " bytes."
+  ],
+  "eacf5f04e84e3310": "No se pudo cargar el nodo",
+  "b02eb8c55a2f9ca8": "Cancelar nodo",
+  "c6bf073bddff3f3d": "Reabrir nodo",
+  "378491add2331b44": "Motivo de detención",
+  "495c54bd0a045c05": "Rutas permitidas",
+  "4981e5bb12abc3ce": "Aprobación pendiente",
+  "13d8c018d5f14f85": "Intentos",
+  "fcbce7a967704a9e": "Diff",
+  "34747f291bdc0d6f": "Artefactos",
+  "3e631da6f7af08bd": "Planes de fan-out",
+  "726dff0a816b0145": "Aún no se han registrado intentos.",
+  "c029c80b07958917": [
+    "in ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (cached",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    ") / out ",
+    {
+      "i": 3,
+      "k": "_gt_value_3",
+      "v": "v"
+    }
+  ],
+  "48a39d12e42cbe54": "Ejecuciones auxiliares",
+  "a4d207a5f69180a1": "Iniciado",
+  "b001cf3e9d79fa8b": "Preparado",
+  "939c864c8d620c6b": "¿Cancelar nodo?",
+  "ee09c757f2307493": "¿Reabrir nodo?",
+  "719bb97367f8225f": [
+    "Cancel node",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "and stop any running attempts?"
+  ],
+  "1a7477a62f196285": [
+    "Reopen node",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    "? Downstream accepted nodes may become stale."
+  ],
+  "c61ae7c1d70d21e1": "Se requiere aprobación de flujo",
+  "f2d7b68d93124dc5": "Error de ejecución de flujo",
+  "5c47c47e0c1ae07c": "Pendiente",
+  "d45d0de6f28f835f": "Sintetizando base",
+  "faabf3743d203a13": "Resolviendo conflicto",
+  "b287f571a0842cf8": "Preparando worktree",
+  "0f5e11fd4c48adf2": "En ejecución",
+  "86f6263b8538883a": "Creando instantánea",
+  "0a3a74ded69f7f65": "Verificando compuertas",
+  "09a41891b7d09edd": "Aceptando",
+  "5dd4e8e361e37e7e": "Reintento pendiente",
+  "7858c3f27003de9d": "Esperando revisión",
+  "5db06a5ee8dc100d": "Aceptado",
+  "d44c02e3f0fdb45a": "Obsoleto",
+  "5f3c02bdebf6a8db": "Cancelado",
+  "3c4d0da61e07e960": "En ejecución",
+  "9e68b3365e0c22c0": "En pausa",
+  "28babb74eb16cce0": "Esperando revisión",
+  "9c9c17642cb0adf5": "Completado",
+  "9d912477b113fc36": "Fallido",
+  "622dacfbbca6a9af": "Cancelado",
+  "37f6d19ce84eb2bd": "Riesgo bajo",
+  "8a6e2fc594b960f2": "Riesgo medio",
+  "74e31165afd9c5ad": "Riesgo alto",
+  "be5e29c669e933af": "Aprobación de compuerta",
+  "ecaea7ace8a41755": "Conflicto de fusión",
+  "006c3801a79dc5bb": "Cortacircuitos",
+  "50f78c74ac28b6b6": "Decisión",
+  "428f95def07c4a58": "Recuperación de fallos",
+  "14fe9e325c9cbd5a": "Tarea",
+  "9a4be97b84fbc909": "Selector",
+  "c09b94a80a029cee": "Resolutor de conflictos",
+  "90a5ec9118935de8": "Revisión",
+  "fe51ac093a94a0df": "Daemon en ejecución",
+  "b8151bce26a36df1": "Iniciando daemon",
+  "09ea0d8d16d319ab": "Daemon detenido",
+  "8e0f4bb28551e999": "Reiniciando daemon",
+  "b377d6a74a5a7b95": "Daemon no disponible",
+  "680616db47540b3e": "No se encontró la CLI de t3-flow en este entorno.",
+  "ce9c2e5731fdd16e": "La versión de Node.js no cumple con el requisito del daemon de t3-flow.",
+  "081c7871d16b7854": "El daemon de t3-flow está bloqueado por otra instancia en ejecución.",
+  "484de3e28fb559cf": "El daemon de t3-flow no pudo iniciarse.",
+  "601c4675183da049": "Se agotó el tiempo de espera del daemon de t3-flow antes de estar listo.",
+  "59047b92df662ac2": "La versión del protocolo del daemon de t3-flow no coincide con este servidor.",
+  "a7e7ffca99e46d67": "El daemon de t3-flow finalizó inesperadamente.",
+  "e28496caf419643d": "Activo",
+  "71ea2c3392c9231c": "Listo para finalizar",
+  "6c0a63879363d5d2": "Estancado",
+  "4ed4ec8bc357e07a": "Conectando",
+  "f1e6cac464028e0a": "La API del portapapeles no está disponible al copiar la referencia de rama.",
+  "aa8a6f1d3c89320f": "No se pudo copiar la referencia de rama al portapapeles.",
+  "4d298152fbeb2767": "Error en la acción de ejecución",
+  "53946caa6c86ac5f": "El comando de ejecución falló.",
+  "53b2437836514cab": "{count, plural, one {{count} aprobación pendiente} other {{count} aprobaciones pendientes}}",
+  "cb6af3b1f18e1069": "Volver a ejecuciones",
+  "900464775d88dcd1": "No se pudo cargar la ejecución",
+  "6848686ec40ee487": "Pausar",
+  "3a21b0fc68b2c9b4": "Reanudar",
+  "e16f6da50681f5e1": "Cancelar ejecución",
+  "3c6c746fd9d96b14": "En cola",
+  "786097bc98d4ebb2": "Rama de destino:",
+  "a0df387e0f9fe894": "Rama del usuario intacta",
+  "13c7a23521e40d76": "Ref final:",
+  "d25104d5746b110b": "Presupuesto:",
+  "ad748bd62f9be59a": "Tiempo transcurrido:",
+  "33966e5c5c52b561": "Actualizado:",
+  "f06b48e31c36e33e": "Último error de ejecución del daemon",
+  "37b85be12f51175a": "¿Cancelar ejecución del flujo?",
+  "54beb35ea9238cff": [
+    "Stop all running attempts for",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " ",
+    "and mark this run as cancelled?"
+  ],
+  "6ae29e473b55fdb2": "Seguir ejecutando",
+  "e2a424d983dd2337": "Cancelando...",
+  "d037d820e4f4f333": "Filtrar eventos",
+  "fb088e20e6ab5802": "Filtrar por tipo de evento o ID de nodo...",
+  "b1db59df537c9a6f": "{count, plural, one {{count} evento} other {{count} eventos}}",
+  "38667019d0dd761f": "Límite de flujos de eventos en vivo alcanzado",
+  "9e6855c4f093ac12": "Hay demasiados flujos de eventos activos abiertos en este daemon (máx. 8). Cierra otro registro en vivo para transmitir esta ejecución.",
+  "44771d10f1ea7ebc": [
+    "Flujo resincronizado (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ")"
+  ],
+  "3bc7e2f34a785f9d": "Los eventos se resincronizaron tras un retraso o reconexión del flujo.",
+  "dc6673cc06cd93b0": [
+    "Mostrando los últimos ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " eventos en búfer."
+  ],
+  "45daba914c28e0da": "Esperando eventos de ejecución...",
+  "6741addfeb3a31d9": "Ningún evento coincide con este filtro.",
+  "b7cf8126e620610a": "Registro de eventos en vivo",
+  "c2b0633f1edd36d3": "Esta aprobación ya se resolvió",
+  "5ac4a644e5d3f748": "No se pudo seleccionar el ganador",
+  "e78a652e42b347e2": "No se pudo resolver el selector.",
+  "fd9fe97cf4d1330f": "Nota de selección",
+  "250dda3a14faa04e": "Nota opcional...",
+  "35990f4ebf4d7b60": "Ganador",
+  "8a0136b08bef3cba": "Seleccionar ganador",
+  "0d044d4bfde74082": "No hay diff disponible.",
+  "83b7f6c21d674fb1": [
+    "Parche truncado (total ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " bytes)."
+  ],
+  "18053178da811c6d": "No se pudo cargar la comparación de variantes",
+  "0184dfdade68d9f5": [
+    "Ganador seleccionado: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "9798fe62343d1f0d": "Todas las variantes finalizadas",
+  "a0fe84dd2d1d33bc": "Todas las ramas candidatas han terminado y están listas para compararse.",
+  "33c14a61dc841b5e": "Variantes aún en progreso",
+  "f044915b1f246439": "Algunas variantes aún no han finalizado.",
+  "94408f36e3eea831": "Permitir selección anticipada antes de que todas las variantes finalicen",
+  "ca742a265bef1f15": "Confirmar selección de ganador",
+  "098cf5bef0cd4cc6": [
+    "¿Seleccionar ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "k": "_gt_value_2",
+        "v": "v"
+      }
+    },
+    " como la implementación ganadora para este selector?"
+  ],
+  "68525bc52ff61896": "Seleccionando...",
+  "52af672d65aa058e": "Confirmar ganador",
+  "10b62e356cc14802": "Comparar variantes del selector",
+  "38d22a6881fa4b6b": "No se pudo iniciar la ejecución del flujo",
+  "83b77c6ff6236293": "No se pudo iniciar la ejecución.",
+  "e1390efb70160c30": "Proyecto registrado",
+  "34e3ae9cfea349c1": "Seleccionar un proyecto...",
+  "d9a4d7c92fbb7213": "/ruta/al/repositorio",
+  "45eecf6a2650b94f": "{count, plural, one {{count} nodo} other {{count} nodos}}",
+  "867b556521a1e394": "main",
+  "f1b79ec7eaf325fc": "HEAD",
+  "c1980bfe3bf84b53": "p. ej. claude:sonnet-4-5",
+  "1c740d317b95fe7e": "Iniciar nueva ejecución de flujo",
+  "f3e85a8d5d90b5ed": [
+    "Choose a repository and workflow from",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": ".t3-flow/workflows/"
+    },
+    "."
+  ],
+  "468ae65a1eb4f07d": "Proyecto registrado",
+  "98cb0e85a7945b2f": "Ruta del repositorio",
+  "7f9e7e823556e92e": "Flujos descubiertos",
+  "35a8c6a5dc207da4": "No se pudieron listar los flujos",
+  "fb272563d53fc710": [
+    "No se encontraron flujos en ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": ".t3-flow/workflows/"
+    },
+    "."
+  ],
+  "32a61a30b5d7f148": "Válido",
+  "0c45d9e97383d390": "Inválido",
+  "40b2ea1c702155ba": "Rama de destino (opcional)",
+  "7a1c50928f8b4ede": "SHA de commit (opcional)",
+  "9dc9de06db37a46f": "Destino de proveedor predeterminado (opcional)",
+  "1e8c8355c29b73b8": "Iniciar ejecución de inmediato",
+  "d767248f5efc3505": "Iniciando...",
+  "c5d29d5f37072e2e": [
+    "Iniciar ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "f6c518449a48ca68": "Iniciar ejecución"
 }
