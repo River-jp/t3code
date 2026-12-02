@@ -1064,7 +1064,11 @@ export function resolveWindowsServerAsarIgnoreGlobs(arch: typeof BuildArch.Type)
   ];
 }
 
+// Native Windows builds also emit one prepared V8 bytecode file per server chunk under
+// resources/server-compile-cache (cross-builds on Linux skip it). That count tracks the server's
+// chunking, not payload bloat, so countPayloadFiles skips it and the limit covers the rest.
 export const WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT = 80;
+const WINDOWS_PAYLOAD_UNCOUNTED_DIRS = new Set(["server-compile-cache"]);
 export const WINDOWS_SERVER_RESOURCE_SOURCE_DIR = "apps/desktop/prod-resources/windows-server";
 export const WINDOWS_SERVER_EXTRA_RESOURCES = [
   {
@@ -3299,7 +3303,7 @@ const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(functio
       const entryPath = path.join(directory, entry);
       const stat = yield* fs.stat(entryPath);
       if (stat.type === "Directory") {
-        pendingDirectories.push(entryPath);
+        if (!WINDOWS_PAYLOAD_UNCOUNTED_DIRS.has(entry)) pendingDirectories.push(entryPath);
       } else if (stat.type === "File") {
         count += 1;
       }
