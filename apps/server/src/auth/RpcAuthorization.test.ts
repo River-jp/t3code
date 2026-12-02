@@ -87,6 +87,38 @@ describe("RPC authorization scopes", () => {
   it("still lets readers load settings the way installed Swift clients ask", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
   });
+
+  it("guards t3Flow mutations behind operate scope while allowing reads", () => {
+    for (const method of [
+      WS_METHODS.t3FlowStatus,
+      WS_METHODS.t3FlowListWorkflows,
+      WS_METHODS.t3FlowListRuns,
+      WS_METHODS.t3FlowGetRun,
+      WS_METHODS.t3FlowGetNode,
+      WS_METHODS.t3FlowGetNodeDiff,
+      WS_METHODS.t3FlowGetSelectorCompare,
+      WS_METHODS.t3FlowGetArtifact,
+      WS_METHODS.t3FlowGetAttention,
+      WS_METHODS.t3FlowListCooldowns,
+      WS_METHODS.t3FlowSubscribeEvents,
+      WS_METHODS.t3FlowSubscribeRunEvents,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
+    for (const method of [
+      WS_METHODS.t3FlowStartRun,
+      WS_METHODS.t3FlowResumeRun,
+      WS_METHODS.t3FlowPauseRun,
+      WS_METHODS.t3FlowUnpauseRun,
+      WS_METHODS.t3FlowCancelRun,
+      WS_METHODS.t3FlowCancelNode,
+      WS_METHODS.t3FlowReopenNode,
+      WS_METHODS.t3FlowResolveApproval,
+      WS_METHODS.t3FlowClearCooldowns,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
 });
 
 it("requires operate permission for host retry while preserving read-only listing", () => {
