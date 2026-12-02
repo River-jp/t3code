@@ -309,6 +309,7 @@ import {
 import * as AgentSessionScanner from "./project/AgentSessionScanner.ts";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
+import * as T3FlowDaemonService from "./t3Flow/T3FlowDaemonService.ts";
 import { requestUrl } from "./requestUrl.ts";
 
 const CONFIG_DISCOVERY_TIMEOUT = Duration.seconds(5);
@@ -1645,6 +1646,7 @@ export const layerWsRpc = (
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
       const relayClient = yield* RelayClient.RelayClient;
+      const t3Flow = yield* T3FlowDaemonService.T3FlowDaemonService;
       // Webhook URLs start agents; expose them only to operate-scoped sessions while keeping tasks readable.
       const withVisibleWebhookUrls = (result: ScheduledTaskListResult): ScheduledTaskListResult =>
         currentSession.scopes.includes(AuthOrchestrationOperateScope)
@@ -3950,6 +3952,73 @@ export const layerWsRpc = (
               Stream.concat(Stream.make(latest), changes),
             ),
           ),
+        [WS_METHODS.t3FlowStatus]: () => t3Flow.status,
+        [WS_METHODS.t3FlowListWorkflows]: (input) => t3Flow.listWorkflows(input),
+        [WS_METHODS.t3FlowListRuns]: (input) => t3Flow.listRuns(input),
+        [WS_METHODS.t3FlowGetRun]: (input) =>
+          Effect.annotateCurrentSpan({ "t3_flow.run_id": input.runId }).pipe(
+            Effect.andThen(t3Flow.getRun(input)),
+          ),
+        [WS_METHODS.t3FlowGetNode]: (input) =>
+          Effect.annotateCurrentSpan({
+            "t3_flow.run_id": input.runId,
+            "t3_flow.node_id": input.nodeId,
+          }).pipe(Effect.andThen(t3Flow.getNode(input))),
+        [WS_METHODS.t3FlowGetNodeDiff]: (input) =>
+          Effect.annotateCurrentSpan({
+            "t3_flow.run_id": input.runId,
+            "t3_flow.node_id": input.nodeId,
+          }).pipe(Effect.andThen(t3Flow.getNodeDiff(input))),
+        [WS_METHODS.t3FlowGetSelectorCompare]: (input) =>
+          Effect.annotateCurrentSpan({
+            "t3_flow.run_id": input.runId,
+            "t3_flow.node_id": input.nodeId,
+          }).pipe(Effect.andThen(t3Flow.getSelectorCompare(input))),
+        [WS_METHODS.t3FlowGetArtifact]: (input) =>
+          Effect.annotateCurrentSpan({ "t3_flow.run_id": input.runId }).pipe(
+            Effect.andThen(t3Flow.getArtifact(input)),
+          ),
+        [WS_METHODS.t3FlowGetAttention]: (input) => t3Flow.getAttention(input),
+        [WS_METHODS.t3FlowListCooldowns]: (input) => t3Flow.listCooldowns(input),
+        [WS_METHODS.t3FlowSubscribeEvents]: () => t3Flow.subscribeEvents,
+        [WS_METHODS.t3FlowSubscribeRunEvents]: (input) => t3Flow.subscribeRunEvents(input),
+        [WS_METHODS.t3FlowStartRun]: (input) => t3Flow.startRun(input),
+        [WS_METHODS.t3FlowResumeRun]: (input) =>
+          Effect.annotateCurrentSpan({ "t3_flow.run_id": input.runId }).pipe(
+            Effect.andThen(t3Flow.resumeRun(input)),
+          ),
+        [WS_METHODS.t3FlowPauseRun]: (input) =>
+          Effect.annotateCurrentSpan({ "t3_flow.run_id": input.runId }).pipe(
+            Effect.andThen(t3Flow.pauseRun(input)),
+          ),
+        [WS_METHODS.t3FlowUnpauseRun]: (input) =>
+          Effect.annotateCurrentSpan({ "t3_flow.run_id": input.runId }).pipe(
+            Effect.andThen(t3Flow.unpauseRun(input)),
+          ),
+        [WS_METHODS.t3FlowCancelRun]: (input) =>
+          Effect.annotateCurrentSpan({ "t3_flow.run_id": input.runId }).pipe(
+            Effect.andThen(t3Flow.cancelRun(input)),
+          ),
+        [WS_METHODS.t3FlowCancelNode]: (input) =>
+          Effect.annotateCurrentSpan({
+            "t3_flow.run_id": input.runId,
+            "t3_flow.node_id": input.nodeId,
+          }).pipe(Effect.andThen(t3Flow.cancelNode(input))),
+        [WS_METHODS.t3FlowReopenNode]: (input) =>
+          Effect.annotateCurrentSpan({
+            "t3_flow.run_id": input.runId,
+            "t3_flow.node_id": input.nodeId,
+          }).pipe(Effect.andThen(t3Flow.reopenNode(input))),
+        [WS_METHODS.t3FlowResolveApproval]: (input) => {
+          const actor = `t3code:${currentSession.subject || currentSession.sessionId}`.slice(
+            0,
+            128,
+          );
+          return Effect.annotateCurrentSpan({ "t3_flow.run_id": input.runId }).pipe(
+            Effect.andThen(t3Flow.resolveApproval(input, { actor })),
+          );
+        },
+        [WS_METHODS.t3FlowClearCooldowns]: (input) => t3Flow.clearCooldowns(input),
       });
       const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;
       const otherHandlers: Pick<typeof handlers, Exclude<ServerWsRpc, SplitWsRpc>["_tag"]> =
@@ -3983,6 +4052,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const t3Flow = yield* T3FlowDaemonService.T3FlowDaemonService;
     const sql = yield* SqlClient.SqlClient;
     return HttpRouter.add(
       "GET",
@@ -4091,6 +4161,7 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+              Layer.provide(Layer.succeed(T3FlowDaemonService.T3FlowDaemonService, t3Flow)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(

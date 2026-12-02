@@ -502,6 +502,50 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import {
+  T3FlowArtifactResult,
+  T3FlowAttentionResult,
+  T3FlowCancelNodeInput,
+  T3FlowCancelNodeResult,
+  T3FlowCancelRunInput,
+  T3FlowCancelRunResult,
+  T3FlowClearCooldownsInput,
+  T3FlowClearCooldownsResult,
+  T3FlowCooldownListResult,
+  T3FlowDaemonStatus,
+  T3FlowError,
+  T3FlowGetArtifactInput,
+  T3FlowGetAttentionInput,
+  T3FlowGetNodeDiffInput,
+  T3FlowGetNodeInput,
+  T3FlowGetRunInput,
+  T3FlowGetSelectorCompareInput,
+  T3FlowGlobalStreamEvent,
+  T3FlowListCooldownsInput,
+  T3FlowListRunsInput,
+  T3FlowListRunsResult,
+  T3FlowListWorkflowsInput,
+  T3FlowNodeDetailResult,
+  T3FlowNodeDiffResult,
+  T3FlowPauseRunInput,
+  T3FlowReopenNodeInput,
+  T3FlowReopenNodeResult,
+  T3FlowResolveApprovalInput,
+  T3FlowResolveApprovalResult,
+  T3FlowResumeRunInput,
+  T3FlowResumeRunResult,
+  T3FlowRunDetailResult,
+  T3FlowRunMutationResult,
+  T3FlowRunStreamEvent,
+  T3FlowSelectorCompareResult,
+  T3FlowStartRunInput,
+  T3FlowStartRunResult,
+  T3FlowStatusInput,
+  T3FlowSubscribeEventsInput,
+  T3FlowSubscribeRunEventsInput,
+  T3FlowUnpauseRunInput,
+  T3FlowWorkflowListResult,
+} from "./t3Flow.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -768,6 +812,28 @@ export const WS_METHODS = {
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
+
+  t3FlowStatus: "t3Flow.status",
+  t3FlowListWorkflows: "t3Flow.listWorkflows",
+  t3FlowListRuns: "t3Flow.listRuns",
+  t3FlowGetRun: "t3Flow.getRun",
+  t3FlowGetNode: "t3Flow.getNode",
+  t3FlowGetNodeDiff: "t3Flow.getNodeDiff",
+  t3FlowGetSelectorCompare: "t3Flow.getSelectorCompare",
+  t3FlowGetArtifact: "t3Flow.getArtifact",
+  t3FlowGetAttention: "t3Flow.getAttention",
+  t3FlowListCooldowns: "t3Flow.listCooldowns",
+  t3FlowSubscribeEvents: "t3Flow.subscribeEvents",
+  t3FlowSubscribeRunEvents: "t3Flow.subscribeRunEvents",
+  t3FlowStartRun: "t3Flow.startRun",
+  t3FlowResumeRun: "t3Flow.resumeRun",
+  t3FlowPauseRun: "t3Flow.pauseRun",
+  t3FlowUnpauseRun: "t3Flow.unpauseRun",
+  t3FlowCancelRun: "t3Flow.cancelRun",
+  t3FlowCancelNode: "t3Flow.cancelNode",
+  t3FlowReopenNode: "t3Flow.reopenNode",
+  t3FlowResolveApproval: "t3Flow.resolveApproval",
+  t3FlowClearCooldowns: "t3Flow.clearCooldowns",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2599,6 +2665,136 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
   stream: true,
 });
 
+const T3FlowRpcError = Schema.Union([T3FlowError, EnvironmentAuthorizationError]);
+
+const WsT3FlowStatusRpc = Rpc.make(WS_METHODS.t3FlowStatus, {
+  payload: T3FlowStatusInput,
+  success: T3FlowDaemonStatus,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowListWorkflowsRpc = Rpc.make(WS_METHODS.t3FlowListWorkflows, {
+  payload: T3FlowListWorkflowsInput,
+  success: T3FlowWorkflowListResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowListRunsRpc = Rpc.make(WS_METHODS.t3FlowListRuns, {
+  payload: T3FlowListRunsInput,
+  success: T3FlowListRunsResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetRunRpc = Rpc.make(WS_METHODS.t3FlowGetRun, {
+  payload: T3FlowGetRunInput,
+  success: T3FlowRunDetailResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetNodeRpc = Rpc.make(WS_METHODS.t3FlowGetNode, {
+  payload: T3FlowGetNodeInput,
+  success: T3FlowNodeDetailResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetNodeDiffRpc = Rpc.make(WS_METHODS.t3FlowGetNodeDiff, {
+  payload: T3FlowGetNodeDiffInput,
+  success: T3FlowNodeDiffResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetSelectorCompareRpc = Rpc.make(WS_METHODS.t3FlowGetSelectorCompare, {
+  payload: T3FlowGetSelectorCompareInput,
+  success: T3FlowSelectorCompareResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetArtifactRpc = Rpc.make(WS_METHODS.t3FlowGetArtifact, {
+  payload: T3FlowGetArtifactInput,
+  success: T3FlowArtifactResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetAttentionRpc = Rpc.make(WS_METHODS.t3FlowGetAttention, {
+  payload: T3FlowGetAttentionInput,
+  success: T3FlowAttentionResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowListCooldownsRpc = Rpc.make(WS_METHODS.t3FlowListCooldowns, {
+  payload: T3FlowListCooldownsInput,
+  success: T3FlowCooldownListResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowSubscribeEventsRpc = Rpc.make(WS_METHODS.t3FlowSubscribeEvents, {
+  payload: T3FlowSubscribeEventsInput,
+  success: T3FlowGlobalStreamEvent,
+  error: T3FlowRpcError,
+  stream: true,
+});
+
+const WsT3FlowSubscribeRunEventsRpc = Rpc.make(WS_METHODS.t3FlowSubscribeRunEvents, {
+  payload: T3FlowSubscribeRunEventsInput,
+  success: T3FlowRunStreamEvent,
+  error: T3FlowRpcError,
+  stream: true,
+});
+
+const WsT3FlowStartRunRpc = Rpc.make(WS_METHODS.t3FlowStartRun, {
+  payload: T3FlowStartRunInput,
+  success: T3FlowStartRunResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowResumeRunRpc = Rpc.make(WS_METHODS.t3FlowResumeRun, {
+  payload: T3FlowResumeRunInput,
+  success: T3FlowResumeRunResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowPauseRunRpc = Rpc.make(WS_METHODS.t3FlowPauseRun, {
+  payload: T3FlowPauseRunInput,
+  success: T3FlowRunMutationResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowUnpauseRunRpc = Rpc.make(WS_METHODS.t3FlowUnpauseRun, {
+  payload: T3FlowUnpauseRunInput,
+  success: T3FlowRunMutationResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowCancelRunRpc = Rpc.make(WS_METHODS.t3FlowCancelRun, {
+  payload: T3FlowCancelRunInput,
+  success: T3FlowCancelRunResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowCancelNodeRpc = Rpc.make(WS_METHODS.t3FlowCancelNode, {
+  payload: T3FlowCancelNodeInput,
+  success: T3FlowCancelNodeResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowReopenNodeRpc = Rpc.make(WS_METHODS.t3FlowReopenNode, {
+  payload: T3FlowReopenNodeInput,
+  success: T3FlowReopenNodeResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowResolveApprovalRpc = Rpc.make(WS_METHODS.t3FlowResolveApproval, {
+  payload: T3FlowResolveApprovalInput,
+  success: T3FlowResolveApprovalResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowClearCooldownsRpc = Rpc.make(WS_METHODS.t3FlowClearCooldowns, {
+  payload: T3FlowClearCooldownsInput,
+  success: T3FlowClearCooldownsResult,
+  error: T3FlowRpcError,
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
@@ -2873,4 +3069,25 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
+  WsT3FlowStatusRpc,
+  WsT3FlowListWorkflowsRpc,
+  WsT3FlowListRunsRpc,
+  WsT3FlowGetRunRpc,
+  WsT3FlowGetNodeRpc,
+  WsT3FlowGetNodeDiffRpc,
+  WsT3FlowGetSelectorCompareRpc,
+  WsT3FlowGetArtifactRpc,
+  WsT3FlowGetAttentionRpc,
+  WsT3FlowListCooldownsRpc,
+  WsT3FlowSubscribeEventsRpc,
+  WsT3FlowSubscribeRunEventsRpc,
+  WsT3FlowStartRunRpc,
+  WsT3FlowResumeRunRpc,
+  WsT3FlowPauseRunRpc,
+  WsT3FlowUnpauseRunRpc,
+  WsT3FlowCancelRunRpc,
+  WsT3FlowCancelNodeRpc,
+  WsT3FlowReopenNodeRpc,
+  WsT3FlowResolveApprovalRpc,
+  WsT3FlowClearCooldownsRpc,
 ).middleware(RpcScopeAuthorization);
