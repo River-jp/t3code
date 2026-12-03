@@ -36,6 +36,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { collectUint8StreamText } from "./collectStreamText.ts";
+import { applyChildCliZeroTelemetryEnvironment } from "./instanceEnvironment.ts";
 import * as ProviderLatestVersions from "./ProviderLatestVersions.ts";
 
 const LATEST_VERSION_TIMEOUT_MS = 4_000;
@@ -421,12 +422,17 @@ const runProbe = Effect.fn("runProbe")(function* (
   timeoutMs: number | null = PROBE_TIMEOUT_MS,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  // Package-manager probes can run provider CLI code, so they never inherit telemetry-on settings.
+  const spawnEnv = applyChildCliZeroTelemetryEnvironment(
+    env,
+    (yield* HostProcess.Platform) === "win32",
+  );
   const collect = Effect.gen(function* () {
     // Windows package managers are `.cmd` shims that need the shell.
-    const resolved = yield* resolveSpawnCommand(command, args, { env, extendEnv: true });
+    const resolved = yield* resolveSpawnCommand(command, args, { env: spawnEnv, extendEnv: true });
     const child = yield* spawner.spawn(
       ChildProcess.make(resolved.command, resolved.args, {
-        env,
+        env: spawnEnv,
         extendEnv: true,
         shell: resolved.shell,
       }),

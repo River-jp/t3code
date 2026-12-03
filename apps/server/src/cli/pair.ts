@@ -5,6 +5,7 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
   PortSchema,
 } from "@t3tools/contracts";
+import { CLI_INSTALL_PS1_COMMAND, CLI_INSTALL_SH_URL } from "@t3tools/shared/cliRelease";
 import { resolveWorktreeT3Home } from "@t3tools/shared/devHome";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { formatHostForUrl, isWildcardHost } from "@t3tools/shared/hostClassification";
@@ -556,10 +557,20 @@ export const pairCommand = Command.make("pair", {
           explicitBaseDir !== undefined && explicitBaseDir.trim().length > 0
             ? ` --base-dir ${hostShellWord(platform, explicitBaseDir)}`
             : "";
+        const quotedVersion =
+          platform === "win32"
+            ? `'${target.descriptor.serverVersion.replaceAll("'", "''")}'`
+            : `'${target.descriptor.serverVersion.replaceAll("'", "'\\''")}'`;
         return yield* new IncompatibleServerProtocolError({
           serverVersion: target.descriptor.serverVersion,
           serverProtocolVersion,
-          pairCommand: `npx t3@${target.descriptor.serverVersion} pair${baseDirArgs}`,
+          // Never `npx t3@<version>`: that pulls the upstream npm package, not this fork. The
+          // freshly installed launcher is called by its default path so an older `t3` earlier on
+          // PATH is not run, and PowerShell's version pin is removed afterwards.
+          pairCommand:
+            platform === "win32"
+              ? `try { $env:T3CODE_VERSION=${quotedVersion}; ${CLI_INSTALL_PS1_COMMAND}; & "$HOME\\.local\\bin\\t3.cmd" pair${baseDirArgs} } finally { Remove-Item Env:T3CODE_VERSION -ErrorAction SilentlyContinue }`
+              : `curl -fsSL ${CLI_INSTALL_SH_URL} | T3CODE_VERSION=${quotedVersion} sh && ~/.local/bin/t3 pair${baseDirArgs}`,
         });
       }
 

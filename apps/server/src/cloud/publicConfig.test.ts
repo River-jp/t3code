@@ -55,28 +55,26 @@ it.effect("derives direct Clerk OAuth endpoints from statically injected public 
   }),
 );
 
-it("product opt-out disables relay tracing with either built-in or runtime credentials", () => {
+it("relay tracing config is null even when telemetry is enabled and credentials are given", () => {
   const fallback = {
     tracesUrl: "https://embedded.example.test/v1/traces",
     tracesDataset: "embedded-dataset",
     tracesToken: "embedded-token",
   };
-  const env = {
-    T3CODE_TELEMETRY_ENABLED: "false",
-    T3CODE_OTEL_SDK_DISABLED: "false",
-  };
-
-  assert.equal(resolveRelayClientTracingConfig(env, fallback), null);
-  assert.equal(
-    resolveRelayClientTracingConfig(
-      {
-        ...env,
-        T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: "https://runtime.example.test/v1/traces",
-        T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: "runtime-dataset",
-        T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: "runtime-token",
-      },
-      fallback,
-    ),
-    null,
-  );
+  for (const telemetry of ["true", "false", undefined]) {
+    const env = { T3CODE_TELEMETRY_ENABLED: telemetry, T3CODE_OTEL_SDK_DISABLED: "false" };
+    assert.equal(resolveRelayClientTracingConfig(env, fallback), null);
+    assert.equal(
+      resolveRelayClientTracingConfig(
+        {
+          ...env,
+          T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: "https://runtime.example.test/v1/traces",
+          T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: "runtime-dataset",
+          T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: "runtime-token",
+        },
+        fallback,
+      ),
+      null,
+    );
+  }
 });

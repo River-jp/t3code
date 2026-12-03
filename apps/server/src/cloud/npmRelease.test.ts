@@ -194,5 +194,14 @@ it.effect.each(["--registry=https://example.com", "../other", "other-package@lat
     Effect.gen(function* () {
       const service = yield* makeService(() => Effect.die("invalid specs must not spawn npm"));
       expect(Result.isFailure(yield* service.get({ spec }).pipe(Effect.result))).toBe(true);
-    }),
+      const disabled = yield* NpmRelease.NpmRelease;
+      expect(Result.isFailure(yield* disabled.get({ spec }).pipe(Effect.result))).toBe(true);
+    }).pipe(Effect.provide(NpmRelease.layer)),
+);
+
+it.effect("production layer disables upstream npm lookups and returns null for valid specs", () =>
+  Effect.gen(function* () {
+    const service = yield* NpmRelease.NpmRelease;
+    expect(yield* service.get({ spec: "latest" })).toBeNull();
+  }).pipe(Effect.provide(NpmRelease.layer)),
 );

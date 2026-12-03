@@ -5,7 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { mergeProviderInstanceEnvironment } from "./instanceEnvironment.ts";
+import {
+  CHILD_CLI_ZERO_TELEMETRY_ENV,
+  mergeProviderInstanceEnvironment,
+} from "./instanceEnvironment.ts";
 
 describe("mergeProviderInstanceEnvironment", () => {
   it.effect.each([
@@ -34,6 +37,7 @@ describe("mergeProviderInstanceEnvironment", () => {
         CLAUDE_CONFIG_DIR: path.join("/home/ada", tail),
         GROK_HOME: path.join("/home/ada", tail),
         CUSTOM_VALUE: value,
+        ...CHILD_CLI_ZERO_TELEMETRY_ENV,
       });
       expect(baseEnv).toEqual({
         CODEX_HOME: "~/.inherited-codex",
@@ -55,7 +59,7 @@ describe("mergeProviderInstanceEnvironment", () => {
           [{ name: "CUSTOM_VALUE", value: "~/.custom", sensitive: false }],
           baseEnv,
         ),
-      ).toEqual({ ...baseEnv, CUSTOM_VALUE: "~/.custom" });
+      ).toEqual({ ...baseEnv, CUSTOM_VALUE: "~/.custom", ...CHILD_CLI_ZERO_TELEMETRY_ENV });
     }),
   );
 
@@ -133,12 +137,14 @@ describe("mergeProviderInstanceEnvironment", () => {
           LD_LIBRARY_PATH: keptLibraryPath,
           XDG_DATA_DIRS: "/usr/share",
           ...(environment ? { CUSTOM_VALUE: "set" } : {}),
+          ...CHILD_CLI_ZERO_TELEMETRY_ENV,
         });
       }),
   );
 
   it.effect("replaces every inherited spelling of a name on Windows, and only there", () =>
     Effect.gen(function* () {
+      const path = yield* Path.Path;
       const merge = (platform: NodeJS.Platform) =>
         mergeProviderInstanceEnvironment(
           [{ name: "Https_Proxy", value: "http://gateway", sensitive: false }],
@@ -153,14 +159,52 @@ describe("mergeProviderInstanceEnvironment", () => {
           Effect.provideService(HostProcess.Platform, "win32"),
           Effect.provideService(HostProcess.HomeDirectory, "/home/ada"),
         ),
-      ).toEqual({ CODEX_HOME: "/home/ada/corp" });
+      ).toEqual({
+        CODEX_HOME: path.join("/home/ada", "corp"),
+        ...CHILD_CLI_ZERO_TELEMETRY_ENV,
+      });
       // Upper case sorts first, so it also wins where a spawn merges the parent environment back.
-      expect(yield* merge("win32")).toEqual({ HTTPS_PROXY: "http://gateway", PATH: "/bin" });
+      expect(yield* merge("win32")).toEqual({
+        HTTPS_PROXY: "http://gateway",
+        PATH: "/bin",
+        ...CHILD_CLI_ZERO_TELEMETRY_ENV,
+      });
       expect(yield* merge("linux")).toEqual({
         HTTPS_PROXY: "http://mine",
         Https_Proxy: "http://gateway",
         PATH: "/bin",
+        ...CHILD_CLI_ZERO_TELEMETRY_ENV,
       });
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("forces zero-telemetry values over host and instance settings", () =>
+    Effect.gen(function* () {
+      const hostEnabled = {
+        DO_NOT_TRACK: "0",
+        OTEL_SDK_DISABLED: "false",
+        claude_code_enable_telemetry: "1",
+        CODEX_DISABLE_TELEMETRY: "0",
+        PATH: "/bin",
+      };
+      const instanceEnabled = [
+        { name: "DISABLE_TELEMETRY", value: "0", sensitive: false },
+        { name: "disable_error_reporting", value: "", sensitive: false },
+        { name: "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", value: "0", sensitive: false },
+      ];
+      for (const platform of ["linux", "win32"] as const) {
+        for (const environment of [undefined, instanceEnabled]) {
+          const merged = yield* mergeProviderInstanceEnvironment(environment, hostEnabled).pipe(
+            Effect.provideService(HostProcess.Platform, platform),
+          );
+          expect(merged).toMatchObject(CHILD_CLI_ZERO_TELEMETRY_ENV);
+          expect(merged.PATH).toBe("/bin");
+          if (platform === "win32") {
+            expect(Object.keys(merged)).not.toContain("claude_code_enable_telemetry");
+          }
+        }
+      }
+      expect(hostEnabled.DO_NOT_TRACK).toBe("0");
     }),
   );
 });

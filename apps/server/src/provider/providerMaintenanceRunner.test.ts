@@ -26,6 +26,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import { CHILD_CLI_ZERO_TELEMETRY_ENV } from "@t3tools/provider-core/server/instanceEnvironment";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
@@ -152,7 +153,7 @@ function layerMockSpawner(
   handler: (
     command: string,
     args: ReadonlyArray<string>,
-    options: { readonly env?: NodeJS.ProcessEnv | undefined },
+    options: { readonly env?: NodeJS.ProcessEnv | undefined; readonly extendEnv?: boolean },
   ) => {
     readonly stdout?: string;
     readonly stderr?: string;
@@ -166,7 +167,10 @@ function layerMockSpawner(
       const childProcess = command as unknown as {
         readonly command: string;
         readonly args: ReadonlyArray<string>;
-        readonly options: { readonly env?: NodeJS.ProcessEnv | undefined };
+        readonly options: {
+          readonly env?: NodeJS.ProcessEnv | undefined;
+          readonly extendEnv?: boolean;
+        };
       };
       return Effect.succeed(
         mockHandle(handler(childProcess.command, childProcess.args, childProcess.options)),
@@ -871,7 +875,9 @@ describe("providerMaintenanceRunner", () => {
       });
 
       yield* updater.updateProvider(CODEX_DRIVER);
-      assert.deepStrictEqual(seen, [{ CODEX_HOME: "/work/codex-home" }]);
+      assert.deepStrictEqual(seen, [
+        { CODEX_HOME: "/work/codex-home", ...CHILD_CLI_ZERO_TELEMETRY_ENV },
+      ]);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -879,6 +885,52 @@ describe("providerMaintenanceRunner", () => {
           layerLatestVersionHttpClient("1.0.0"),
           layerMockSpawner((_command, _args, options) => {
             seen.push(options.env);
+            return { stdout: "updated" };
+          }),
+        ),
+      ),
+    );
+  });
+
+  it.effect.each([
+    { name: "no environment", env: undefined },
+    {
+      name: "an environment that turns telemetry on",
+      env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1", disable_telemetry: "0", DO_NOT_TRACK: "0" },
+    },
+  ])("forces zero-telemetry on the updater spawn with $name", ({ env }) => {
+    const seen: Array<{ env?: NodeJS.ProcessEnv | undefined; extendEnv?: boolean }> = [];
+    return Effect.gen(function* () {
+      const { registry } = yield* makeRegistry(baseProvider);
+      const updater = yield* makeTestRunner({
+        ...registry,
+        getProviderMaintenanceCapabilitiesForInstance: (_instanceId, provider) =>
+          Effect.succeed({
+            ...lifecycleFor(provider),
+            update: {
+              command: "codex update",
+              executable: "codex",
+              args: ["update"],
+              lockKey: "codex-native",
+              ...(env ? { env } : {}),
+            },
+          }),
+      });
+
+      yield* updater.updateProvider(CODEX_DRIVER);
+      assert.strictEqual(seen.length, 1);
+      assert.strictEqual(seen[0]?.extendEnv, true);
+      assert.deepStrictEqual(seen[0]?.env, {
+        ...env,
+        ...CHILD_CLI_ZERO_TELEMETRY_ENV,
+      });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          layerNonWindowsPlatform,
+          layerLatestVersionHttpClient("1.0.0"),
+          layerMockSpawner((_command, _args, options) => {
+            seen.push(options);
             return { stdout: "updated" };
           }),
         ),
@@ -1737,7 +1789,10 @@ describe("providerMaintenanceRunner", () => {
       );
       assert.deepEqual(call.args, []);
       assert.strictEqual(call.shell, true);
-      assert.deepStrictEqual(call.env, { PATH: "C:\\fake\\npm" });
+      assert.deepStrictEqual(call.env, {
+        PATH: "C:\\fake\\npm",
+        ...CHILD_CLI_ZERO_TELEMETRY_ENV,
+      });
       assert.strictEqual(result.providers[0]?.updateState?.status, "succeeded");
     }).pipe(
       Effect.provide(

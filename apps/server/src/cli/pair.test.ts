@@ -37,7 +37,7 @@ import {
   persistServerRuntimeState,
   type PersistedServerRuntimeState,
 } from "../serverRuntimeState.ts";
-import { resolveHostCliCommand } from "./invocation.ts";
+import { hostShellWord, resolveHostCliCommand } from "./invocation.ts";
 import {
   DevServerNotProxiableError,
   resolveTailscaleLocalTarget,
@@ -489,39 +489,56 @@ describe("t3 pair", () => {
 
   // regression: #15492 an older CLI minted into a V1 database the protocol 2
   // server never reads, so pairing must refuse before opening the database.
-  it.effect("rejects a server on another protocol before opening its database", () =>
-    withDescriptorServer(
-      (origin) =>
-        Effect.gen(function* () {
-          const baseDir = NodeFS.mkdtempSync(
-            NodePath.join(NodeOS.tmpdir(), "t3-pair-protocol-test-"),
-          );
-          yield* persistServerRuntimeState({
-            path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
-            state: yield* makePersistedServerRuntimeState({
-              config: { host: "127.0.0.1", devUrl: undefined },
-              port: Number(new URL(origin).port),
-            }),
-          });
-
-          const exit = yield* provideCliTestLayers(
-            runCli(["pair", "--base-dir", baseDir]).pipe(Effect.exit),
-          );
-
-          assert.deepEqual(NodeFS.readdirSync(NodePath.join(baseDir, "userdata")), [
-            "server-runtime.json",
-          ]);
-          assert.isTrue(Exit.isFailure(exit));
-          if (Exit.isFailure(exit)) {
-            assert.include(
-              String(Cause.squash(exit.cause)),
-              `t3@0.0.45 pair --base-dir ${baseDir}`,
+  it.effect.each(["linux", "win32"] as const)(
+    "rejects a server on another protocol before opening its database on %s",
+    (platform) =>
+      withDescriptorServer(
+        (origin) =>
+          Effect.gen(function* () {
+            const baseDir = NodeFS.mkdtempSync(
+              NodePath.join(NodeOS.tmpdir(), "t3-pair-protocol-test-"),
             );
-          }
-        }),
-      "127.0.0.1",
-      { ...testDescriptor, serverVersion: "0.0.45", orchestrationProtocolVersion: 1 },
-    ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+            yield* persistServerRuntimeState({
+              path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
+              state: yield* makePersistedServerRuntimeState({
+                config: { host: "127.0.0.1", devUrl: undefined },
+                port: Number(new URL(origin).port),
+              }),
+            });
+
+            const exit = yield* provideCliTestLayers(
+              runCli(["pair", "--base-dir", baseDir]).pipe(
+                Effect.provideService(HostProcess.Platform, platform),
+                Effect.exit,
+              ),
+            );
+
+            assert.deepEqual(NodeFS.readdirSync(NodePath.join(baseDir, "userdata")), [
+              "server-runtime.json",
+            ]);
+            assert.isTrue(Exit.isFailure(exit));
+            if (!Exit.isFailure(exit)) return;
+            const message = String(Cause.squash(exit.cause));
+            const baseDirArg = `--base-dir ${hostShellWord(platform, baseDir)}`;
+            const installBase = "https://github.com/River-jp/t3code/releases/latest/download";
+            assert.notInclude(message, "npx");
+            assert.notInclude(message, "raw.githubusercontent.com");
+            assert.notInclude(message, "t3.codes");
+            if (platform === "win32") {
+              assert.include(
+                message,
+                `try { $env:T3CODE_VERSION='0.0.45'; irm ${installBase}/install.ps1 | iex; & "$HOME\\.local\\bin\\t3.cmd" pair ${baseDirArg} } finally { Remove-Item Env:T3CODE_VERSION -ErrorAction SilentlyContinue }`,
+              );
+            } else {
+              assert.include(
+                message,
+                `curl -fsSL ${installBase}/install.sh | T3CODE_VERSION='0.0.45' sh && ~/.local/bin/t3 pair ${baseDirArg}`,
+              );
+            }
+          }),
+        "127.0.0.1",
+        { ...testDescriptor, serverVersion: "0.0.45", orchestrationProtocolVersion: 1 },
+      ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   // Without the capability `tailscale serve` blocks on an enablement URL, so

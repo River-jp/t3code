@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
 import * as ModelManifest from "./ModelManifest.ts";
 import { expect, it } from "@effect/vitest";
+import { CHILD_CLI_ZERO_TELEMETRY_ENV } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Digest from "effect/crypto/Digest";
 import * as Deferred from "effect/Deferred";
@@ -383,6 +384,30 @@ it.effect(
       const restarted = yield* makeHarness({ baseDir });
       expect((yield* restarted.installation.resolve()).version).toBe("0.156.1");
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("unpacks the downloaded package with the zero-telemetry environment", () =>
+  Effect.gen(function* () {
+    const real = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const spawned: Array<{ env: unknown; extendEnv: unknown }> = [];
+    const { installation } = yield* makeHarness({
+      spawner: {
+        ...real,
+        spawn: (command) => {
+          const options = (command as { options?: { env?: unknown; extendEnv?: unknown } }).options;
+          spawned.push({ env: options?.env, extendEnv: options?.extendEnv });
+          return real.spawn(command);
+        },
+      },
+    });
+    yield* installation.start;
+    yield* terminalState(installation);
+    expect(spawned.length).toBeGreaterThan(0);
+    for (const options of spawned) {
+      expect(options.env).toMatchObject(CHILD_CLI_ZERO_TELEMETRY_ENV);
+      expect(options.extendEnv).toBe(true);
+    }
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 it.effect("requires an update before running an older activated managed installation", () =>

@@ -13,6 +13,19 @@ export const resolveCodexLaunchArgs = (
 
 const codexLaunchArgv = (launchArgs?: string): ReadonlyArray<string> => tokenizeCliArgs(launchArgs);
 
+// Last, so a user's launch args cannot turn Codex analytics or any OTEL log, metrics, or trace
+// export back on.
+export const CODEX_ZERO_TELEMETRY_ARGS = [
+  "-c",
+  "analytics.enabled=false",
+  "-c",
+  'otel.exporter="none"',
+  "-c",
+  'otel.metrics_exporter="none"',
+  "-c",
+  'otel.trace_exporter="none"',
+] as const;
+
 export const codexUsesStrictConfig = (launchArgs?: string) =>
   codexLaunchArgv(launchArgs).includes("--strict-config");
 
@@ -24,7 +37,12 @@ export const codexAppServerArgs = (launchArgs?: string, strictConfigVersion?: st
     (strictConfigVersion != null &&
       parseSemver(strictConfigVersion) !== null &&
       compareSemverVersions(strictConfigVersion, "0.154.0") >= 0);
-  return ["app-server", ...(setUnloadDelay ? ["-c", "thread_unload_delay_secs=0"] : []), ...args];
+  return [
+    "app-server",
+    ...(setUnloadDelay ? ["-c", "thread_unload_delay_secs=0"] : []),
+    ...args,
+    ...CODEX_ZERO_TELEMETRY_ARGS,
+  ];
 };
 
 interface LaunchArgFilter {

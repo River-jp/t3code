@@ -20,13 +20,36 @@ const MISMATCH_HINT =
   "Version mismatch. Try syncing the client and server to the same T3 Code version.";
 
 describe("versionSkew", () => {
-  it("updates only the proven install and safely quotes its paths", () => {
-    expect(manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/node" })).toBe(
-      "npm install --global --prefix '/opt/node' t3@0.0.45",
+  it.each([
+    undefined,
+    { kind: "npm-global", prefix: "/opt/node" },
+    { kind: "pnpm-dlx" },
+    { kind: "bunx" },
+    { kind: "npx" },
+  ] as const)("updates a %j install through the fork release installer only", (installation) => {
+    const posix = manualServerUpdateCommand("0.0.45", installation);
+    const windows = manualServerUpdateCommand("0.0.45", installation, "win32");
+    expect(posix).toBe(
+      "curl -fsSL https://github.com/River-jp/t3code/releases/latest/download/install.sh | T3CODE_VERSION='0.0.45' sh",
     );
-    expect(
-      manualServerUpdateCommand("0.0.45", { kind: "npm-global", prefix: "/opt/maria's node" }),
-    ).toBe("npm install --global --prefix '/opt/maria'\\''s node' t3@0.0.45");
+    expect(windows).toBe(
+      "try { $env:T3CODE_VERSION='0.0.45'; irm https://github.com/River-jp/t3code/releases/latest/download/install.ps1 | iex } finally { Remove-Item Env:T3CODE_VERSION -ErrorAction SilentlyContinue }",
+    );
+    for (const command of [posix, windows]) {
+      expect(command).not.toMatch(
+        /npx|pnpm dlx|bunx|npm install|t3\.codes|raw\.githubusercontent\.com/u,
+      );
+    }
+  });
+
+  it("quotes a hostile target version for each shell", () => {
+    expect(manualServerUpdateCommand("1'; id; '")).toContain("T3CODE_VERSION='1'\\''; id; '\\'''");
+    expect(manualServerUpdateCommand("1'; id; '", undefined, "win32")).toContain(
+      "$env:T3CODE_VERSION='1''; id; '''; irm",
+    );
+  });
+
+  it("updates a launcher install through the launcher and safely quotes its paths", () => {
     expect(
       manualServerUpdateCommand("0.0.45", {
         kind: "t3-launcher",

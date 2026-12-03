@@ -13,7 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import { HttpClient } from "effect/http";
 
 import * as ProcessRunner from "../processRunner.ts";
 
@@ -127,6 +127,20 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
   });
 });
 
-export const layer = Layer.effect(NpmRelease, make()).pipe(
-  Layer.provide([ProcessRunner.layer, FetchHttpClient.layer]),
+/**
+ * Fork isolation: never query upstream npm (`t3`) or spawn `npm view`. Invalid specs still fail
+ * validation; valid specs return `null` (unpublished).
+ */
+export const layer = Layer.succeed(
+  NpmRelease,
+  NpmRelease.of({
+    get: Effect.fn("NpmRelease.get")(function* (input) {
+      yield* decodeInput(input).pipe(
+        Effect.mapError(
+          () => new ServerNpmReleaseError({ reason: "Invalid release version or track." }),
+        ),
+      );
+      return null;
+    }),
+  }),
 );

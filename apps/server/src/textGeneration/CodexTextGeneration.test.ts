@@ -53,6 +53,7 @@ interface FakeCodexInput {
   requireReasoningEffort?: string;
   forbidReasoningEffort?: boolean;
   requireArg?: string;
+  requireMcpListArg?: string;
   forbidArg?: string;
   stdinMustContain?: string;
   stdinMustNotContain?: string;
@@ -70,6 +71,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
     requireReasoningEffort: input.requireReasoningEffort ?? null,
     forbidReasoningEffort: input.forbidReasoningEffort ?? false,
     requireArg: input.requireArg ?? null,
+    requireMcpListArg: input.requireMcpListArg ?? null,
     forbidArg: input.forbidArg ?? null,
     stdinMustContain: input.stdinMustContain ?? null,
     stdinMustNotContain: input.stdinMustNotContain ?? null,
@@ -102,6 +104,8 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
               "}",
             ]),
         "if (isMcpList) {",
+        '  const mcpListArgs = ` ${args.join(" ")} `;',
+        "  if (check.requireMcpListArg !== null && !mcpListArgs.includes(` ${check.requireMcpListArg} `)) process.exit(15);",
         '  if (typeof check.mcpServers === "number") process.exit(check.mcpServers);',
         "  process.stdout.write(JSON.stringify(check.mcpServers));",
         "  process.exit(0);",
@@ -550,6 +554,49 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
             modelSelection: DEFAULT_TEST_MODEL_SELECTION,
           });
           expect(result.title).toBe("Remove default shapes");
+        }),
+    ),
+  );
+
+  it.effect("keeps analytics and OTEL off over launch args that turn them on", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ title: "Private title" }),
+        launchArgs: "--config analytics.enabled=true --config otel.exporter=otlp-http",
+        requireArg:
+          '-c analytics.enabled=false -c otel.exporter="none" -c otel.metrics_exporter="none" -c otel.trace_exporter="none"',
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generateThreadTitle({
+            cwd: process.cwd(),
+            message: "Describe this change",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.title).toBe("Private title");
+        }),
+    ),
+  );
+
+  it.effect("keeps analytics and OTEL off for the `codex mcp list` inspection too", () =>
+    withFakeCodexEnv(
+      {
+        output: JSON.stringify({ title: "Private title" }),
+        launchArgs: "--config analytics.enabled=true --config otel.metrics_exporter=otlp-http",
+        mcpServers: [{ name: "t3-code", enabled: true }],
+        requireMcpListArg:
+          '-c analytics.enabled=false -c otel.exporter="none" -c otel.metrics_exporter="none" -c otel.trace_exporter="none" mcp list --json',
+        requireArg:
+          '-c analytics.enabled=false -c otel.exporter="none" -c otel.metrics_exporter="none" -c otel.trace_exporter="none"',
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const result = yield* textGeneration.generateThreadTitle({
+            cwd: process.cwd(),
+            message: "Describe this change",
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          });
+          expect(result.title).toBe("Private title");
         }),
     ),
   );

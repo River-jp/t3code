@@ -4,6 +4,7 @@ import {
   type ProviderInstallState,
   type ServerProviderCompatibilityAdvisory,
 } from "@t3tools/contracts";
+import { applyChildCliZeroTelemetryEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { cliArchiveTarCommand, parseChecksums } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -416,11 +417,15 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
     command: string,
     args: ReadonlyArray<string>,
   ) {
-    const resolved = yield* resolveSpawnCommand(command, args).pipe(
+    const env = {
+      env: applyChildCliZeroTelemetryEnvironment({}, platform === "win32"),
+      extendEnv: true,
+    };
+    const resolved = yield* resolveSpawnCommand(command, args, env).pipe(
       Effect.provideService(HostProcess.Platform, platform),
     );
     const child = yield* spawner.spawn(
-      ChildProcess.make(resolved.command, resolved.args, { shell: resolved.shell }),
+      ChildProcess.make(resolved.command, resolved.args, { shell: resolved.shell, ...env }),
     );
     const [output, , exitCode] = yield* Effect.all(
       [

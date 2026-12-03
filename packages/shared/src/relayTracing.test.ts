@@ -31,6 +31,27 @@ function collectingTracer(spans: Array<string>): Tracer.Tracer {
   });
 }
 
+describe("layer", () => {
+  it.effect("never provides a relay tracer, even with a valid export config", () =>
+    Effect.gen(function* () {
+      const tracer = yield* RelayClientTracer;
+      expect(Option.isNone(tracer)).toBe(true);
+    }).pipe(
+      Effect.provide(
+        layer(
+          {
+            tracesUrl: "https://traces.example.com",
+            tracesDataset: "relay",
+            tracesToken: "token",
+          },
+          { serviceName: "t3code-test", runtime: "node", serviceInstanceId: "i", client: "test" },
+          { isEnabled: () => true },
+        ).pipe(Layer.provide(FetchHttpClient.layer)),
+      ),
+    ),
+  );
+});
+
 describe("withRelayClientTracing", () => {
   it.effect("uses the product tracer only for relay operations", () =>
     Effect.gen(function* () {
@@ -95,7 +116,7 @@ describe("nonInterferingTracer", () => {
   );
 });
 
-it.effect.each([true, false])("filters relay exports at flush (%s)", (enabledAtFlush) => {
+it.effect.each([true, false])("never exports relay spans at flush (%s)", (enabledAtFlush) => {
   const fetchFn = vi.fn<typeof fetch>(async () => new Response(null, { status: 202 }));
   let enabled = true;
   return Effect.logWarning("private error detail").pipe(
@@ -129,13 +150,7 @@ it.effect.each([true, false])("filters relay exports at flush (%s)", (enabledAtF
     Effect.scoped,
     Effect.andThen(
       Effect.sync(() => {
-        expect(fetchFn).toHaveBeenCalledTimes(Number(enabledAtFlush));
-        if (!enabledAtFlush) return;
-        const sent = new TextDecoder().decode(fetchFn.mock.calls[0]?.[1]?.body as Uint8Array);
-        expect(sent).toContain("/api/threads");
-        expect(sent).not.toMatch(
-          /studio-mac|cursor=secret|server\.port|private error detail|private-host/,
-        );
+        expect(fetchFn).not.toHaveBeenCalled();
       }),
     ),
   );

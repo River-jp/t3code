@@ -32,4 +32,20 @@ describe("resolveCloudPublicConfig", () => {
       },
     });
   });
+
+  it("drops relay tracing observability config under zero-telemetry", () => {
+    expect(
+      resolveCloudPublicConfig({
+        observability: {
+          tracesUrl: "https://api.axiom.test/v1/traces",
+          tracesDataset: "mobile-traces",
+          tracesToken: "public-ingest-token",
+        },
+      }).observability,
+    ).toEqual({
+      tracesUrl: null,
+      tracesDataset: null,
+      tracesToken: null,
+    });
+  });
 });

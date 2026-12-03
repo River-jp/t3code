@@ -18,6 +18,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { CHILD_CLI_ZERO_TELEMETRY_ENV } from "./instanceEnvironment.ts";
 import * as ProviderLatestVersions from "./ProviderLatestVersions.ts";
 import {
   createProviderVersionAdvisory,
@@ -1178,6 +1179,65 @@ it.layer(
         }),
       ).toMatchObject({ status: "current", canUpdate: false, canInstallVersion: false });
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect(
+    "forces zero-telemetry on its package-manager probes over the provider's environment",
+    () =>
+      Effect.gen(function* () {
+        const spawned: Array<{ env?: NodeJS.ProcessEnv; extendEnv?: boolean }> = [];
+        const capabilities = yield* resolvePackageManagedProviderMaintenance(claudeUpdate, {
+          binaryPath: "claude",
+          resolvedCommandPath: chocolateyShim,
+          realCommandPath: chocolateyShim,
+          env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1", disable_telemetry: "0" },
+          platform: "win32",
+        }).pipe(
+          Effect.provideService(HostProcess.Platform, "win32"),
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            ChildProcessSpawner.make((command) => {
+              spawned.push(
+                (command as unknown as { readonly options: (typeof spawned)[number] }).options,
+              );
+              return Effect.succeed(
+                ChildProcessSpawner.makeHandle({
+                  pid: ChildProcessSpawner.ProcessId(1),
+                  exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+                  exitStatus: Effect.succeed({
+                    _tag: "Exited" as const,
+                    code: ChildProcessSpawner.ExitCode(0),
+                  }),
+                  isRunning: Effect.succeed(false),
+                  kill: () => Effect.void,
+                  unref: Effect.succeed(Effect.void),
+                  stdin: Sink.drain,
+                  stdout: Stream.encodeText(Stream.make("claude-code|2.1.304")),
+                  stderr: Stream.empty,
+                  all: Stream.empty,
+                  getInputFd: () => Sink.drain,
+                  getOutputFd: () => Stream.empty,
+                }),
+              );
+            }),
+          ),
+        );
+
+        yield* resolveLatestProviderVersion(capabilities).pipe(
+          Effect.provide(ProviderLatestVersions.layer),
+          Effect.provideService(
+            HttpClient.HttpClient,
+            HttpClient.make(() => Effect.die("the installer's latest should not come from npm")),
+          ),
+        );
+
+        expect(spawned.length).toBeGreaterThan(0);
+        for (const options of spawned) {
+          expect(options.extendEnv).toBe(true);
+          expect(options.env).toMatchObject(CHILD_CLI_ZERO_TELEMETRY_ENV);
+          expect(options.env?.disable_telemetry).toBeUndefined();
+        }
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   it.effect("stays unknown when choco search fails instead of asking npm", () =>

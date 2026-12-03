@@ -16,59 +16,51 @@ const answers = (...values: Array<boolean | null>) => {
   return () => values[Math.min(call++, values.length - 1)] ?? null;
 };
 
-describe("web runtime relay telemetry policy", () => {
+describe("web runtime relay telemetry is permanently off", () => {
   it.each([
     {
       surface: "desktop opt-out",
       desktopBridge: { getRelayTelemetryEnabled: () => false },
-      exports: false,
     },
     {
-      surface: "desktop enabled",
+      surface: "desktop enabled (ignored)",
       desktopBridge: { getRelayTelemetryEnabled: () => true },
-      exports: true,
     },
     {
       // The desktop host reads the login shell after the renderer has started.
       surface: "desktop enabled once the login shell is read",
       desktopBridge: { getRelayTelemetryEnabled: answers(null, true) },
-      exports: true,
     },
     {
       surface: "desktop opt-out found in the login shell",
       desktopBridge: { getRelayTelemetryEnabled: answers(null, false, true) },
-      exports: false,
     },
     {
       surface: "browser before its server has answered",
       desktopBridge: undefined,
-      exports: false,
     },
     {
       surface: "browser whose server opted out",
       desktopBridge: undefined,
       server: false,
-      exports: false,
     },
     {
       surface: "browser whose server allows it",
       desktopBridge: undefined,
       server: true,
-      exports: true,
     },
     {
       // The hosted app is served by no T3 server, so nothing can answer for it.
       surface: "hosted app",
       desktopBridge: undefined,
       location: new URL("https://app.example.test/"),
-      exports: true,
     },
-  ])("applies $surface before the first relay span", async (surface) => {
-    const { desktopBridge, exports } = surface;
+  ])("exports no relay span for $surface", async (surface) => {
+    const { desktopBridge } = surface;
     vi.resetModules();
-    vi.stubEnv("T3CODE_TELEMETRY_ENABLED", "false");
-    vi.stubEnv("T3CODE_OTEL_SDK_DISABLED", "true");
-    vi.stubEnv("OTEL_SDK_DISABLED", "true");
+    vi.stubEnv("T3CODE_TELEMETRY_ENABLED", "true");
+    vi.stubEnv("T3CODE_OTEL_SDK_DISABLED", "false");
+    vi.stubEnv("OTEL_SDK_DISABLED", "false");
     vi.stubEnv("VITE_RELAY_OTLP_TRACES_URL", "https://telemetry.example.test/v1/traces");
     vi.stubEnv("VITE_RELAY_OTLP_TRACES_DATASET", "relay-test");
     vi.stubEnv("VITE_RELAY_OTLP_TRACES_TOKEN", "test-token");
@@ -113,13 +105,6 @@ describe("web runtime relay telemetry policy", () => {
       await freshRuntime.dispose();
     }
 
-    if (exports) {
-      expect(fetchFn).toHaveBeenCalledOnce();
-      expect(String(fetchFn.mock.calls[0]?.[0])).toBe("https://telemetry.example.test/v1/traces");
-      const payload = new TextDecoder().decode(fetchFn.mock.calls[0]?.[1]?.body as Uint8Array);
-      expect(payload).toContain('"name":"relay.first-operation"');
-    } else {
-      expect(fetchFn).not.toHaveBeenCalled();
-    }
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });

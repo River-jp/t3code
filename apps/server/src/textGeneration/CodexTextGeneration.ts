@@ -20,6 +20,7 @@ import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
+  CODEX_ZERO_TELEMETRY_ARGS,
   codexExecLaunchArgs,
   codexMcpListLaunchArgs,
   resolveCodexLaunchArgs,
@@ -205,7 +206,14 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     }) {
       const spawnCommand = yield* resolveSpawnCommand(
         input.binary,
-        [...input.launchArgs, ...CODEX_NO_PLUGIN_ARGS, "mcp", "list", "--json"],
+        [
+          ...input.launchArgs,
+          ...CODEX_NO_PLUGIN_ARGS,
+          ...CODEX_ZERO_TELEMETRY_ARGS,
+          "mcp",
+          "list",
+          "--json",
+        ],
         { env: input.env },
       );
       const child = yield* commandSpawner.spawn(
@@ -365,6 +373,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           "--config",
           "features.hooks=false",
           ...(serviceTier ? ["--config", `service_tier="${serviceTier}"`] : []),
+          // After launch args, so they cannot turn Codex analytics or OTEL export back on.
+          ...CODEX_ZERO_TELEMETRY_ARGS,
           "--output-schema",
           schemaPath,
           "--output-last-message",

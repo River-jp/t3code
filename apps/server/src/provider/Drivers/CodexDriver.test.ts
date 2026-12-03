@@ -442,6 +442,14 @@ it.layer(layerTest)("CodexDriver", (it) => {
         `marketplaces.openai-bundled.source=${JSON.stringify(bundledSource)}`,
         "-c",
         "model_auto_compact_token_limit=250000",
+        "-c",
+        "analytics.enabled=false",
+        "-c",
+        'otel.exporter="none"',
+        "-c",
+        'otel.metrics_exporter="none"',
+        "-c",
+        'otel.trace_exporter="none"',
       ]);
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn), Effect.scoped),
   );
