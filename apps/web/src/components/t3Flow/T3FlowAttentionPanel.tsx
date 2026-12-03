@@ -185,7 +185,7 @@ export function T3FlowAttentionPanel({
                 <Button
                   size="xs"
                   variant="outline"
-                  aria-label={gt("Inspect run {runId}", { runId: item.runId })}
+                  aria-label={gt`Inspect run ${{ runId: item.runId }}`}
                   onClick={() => onInspectRun(item.runId, item.nodeId ?? undefined)}
                 >
                   <T>Inspect Run</T>

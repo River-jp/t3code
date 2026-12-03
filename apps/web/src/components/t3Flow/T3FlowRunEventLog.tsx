@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/state/t3Flow";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { T, useGT, Var } from "gt-react";
+import { part, plural, T, useGT, Var } from "gt-react";
 import { AlertCircleIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -82,8 +82,8 @@ function T3FlowRunEventLogBody({
         <Input
           size="compact"
           className="max-w-xs"
-          aria-label={gt("Filter events")}
-          placeholder={gt("Filter by event type or node ID...")}
+          aria-label={gt`Filter events`}
+          placeholder={gt`Filter by event type or node ID...`}
           value={typeFilter}
           onChange={(event) => setTypeFilter(event.target.value)}
         />
@@ -93,9 +93,13 @@ function T3FlowRunEventLogBody({
             {state.status}
           </Badge>
           <span>
-            {gt("{count, plural, one {{count} event} other {{count} events}}", {
-              count: filteredEvents.length,
-            })}
+            {gt`${plural(
+              { count: filteredEvents.length },
+              {
+                one: part`${{ count: filteredEvents.length }} event`,
+                other: part`${{ count: filteredEvents.length }} events`,
+              },
+            )}`}
           </span>
         </div>
       </div>

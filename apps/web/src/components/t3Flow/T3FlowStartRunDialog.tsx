@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, PlayIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -116,8 +116,8 @@ export function T3FlowStartRunDialog({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Could not start flow run"),
-        description: thrownErrorMessage(error, m) ?? gt("Failed to start run."),
+        title: gt`Could not start flow run`,
+        description: thrownErrorMessage(error, m) ?? gt`Failed to start run.`,
       });
       return;
     }
@@ -149,8 +149,8 @@ export function T3FlowStartRunDialog({
                   <T>Registered project</T>
                 </span>
                 <Select value={selectedProjectId} onValueChange={handleProjectChange}>
-                  <SelectTrigger aria-label={gt("Registered project")}>
-                    <SelectValue placeholder={gt("Select a project...")} />
+                  <SelectTrigger aria-label={gt`Registered project`}>
+                    <SelectValue placeholder={gt`Select a project...`} />
                   </SelectTrigger>
                   <SelectPopup>
                     {envProjects.map((project) => (
@@ -170,7 +170,7 @@ export function T3FlowStartRunDialog({
               <Input
                 id="t3flow-repo-path"
                 font="mono"
-                placeholder={gt("/path/to/repository")}
+                placeholder={gt`/path/to/repository`}
                 value={manualRepoPath}
                 onChange={(event) => {
                   setManualRepoPath(event.target.value);
@@ -233,9 +233,13 @@ export function T3FlowStartRunDialog({
                               </Badge>
                             </div>
                             <span className="text-xs text-muted-foreground">
-                              {gt("{count, plural, one {{count} node} other {{count} nodes}}", {
-                                count: wf.nodeCount,
-                              })}
+                              {gt`${plural(
+                                { count: wf.nodeCount },
+                                {
+                                  one: part`${{ count: wf.nodeCount }} node`,
+                                  other: part`${{ count: wf.nodeCount }} nodes`,
+                                },
+                              )}`}
                             </span>
                           </div>
                           {wf.description ? (
@@ -278,7 +282,7 @@ export function T3FlowStartRunDialog({
                 <Input
                   id="t3flow-target-branch"
                   font="mono"
-                  placeholder={gt("main")}
+                  placeholder={gt`main`}
                   value={targetBranch}
                   onChange={(event) => setTargetBranch(event.target.value)}
                 />
@@ -291,7 +295,7 @@ export function T3FlowStartRunDialog({
                 <Input
                   id="t3flow-commit"
                   font="mono"
-                  placeholder={gt("HEAD")}
+                  placeholder={gt`HEAD`}
                   value={commit}
                   onChange={(event) => setCommit(event.target.value)}
                 />
@@ -308,7 +312,7 @@ export function T3FlowStartRunDialog({
               <Input
                 id="t3flow-provider-target"
                 font="mono"
-                placeholder={gt("e.g. claude/claude-sonnet-4-5")}
+                placeholder={gt`e.g. claude/claude-sonnet-4-5`}
                 value={defaultProviderTarget}
                 onChange={(event) => setDefaultProviderTarget(event.target.value)}
               />

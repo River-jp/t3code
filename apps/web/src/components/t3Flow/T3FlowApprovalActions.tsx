@@ -103,10 +103,8 @@ export function T3FlowApprovalActions({
       if (isT3FlowStaleApprovalError(error)) {
         toastManager.add({
           type: "warning",
-          title: gt("Approval conflict"),
-          description: gt(
-            "This approval could not be applied. It may already be resolved, or a prerequisite (such as acknowledging unstaged conflicts or allowing early selection) is required.",
-          ),
+          title: gt`Approval conflict`,
+          description: gt`This approval could not be applied. It may already be resolved, or a prerequisite (such as acknowledging unstaged conflicts or allowing early selection) is required.`,
         });
         setConfirmOption(null);
         t3FlowEnvironment.refreshRun(appAtomRegistry, environmentId, runId);
@@ -115,8 +113,8 @@ export function T3FlowApprovalActions({
       }
       toastManager.add({
         type: "error",
-        title: gt("Could not resolve approval"),
-        description: thrownErrorMessage(error, m) ?? gt("The approval request failed."),
+        title: gt`Could not resolve approval`,
+        description: thrownErrorMessage(error, m) ?? gt`The approval request failed.`,
       });
       return;
     }
@@ -143,8 +141,8 @@ export function T3FlowApprovalActions({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Could not open worktree in editor"),
-        description: thrownErrorMessage(error, m) ?? gt("Failed to launch editor."),
+        title: gt`Could not open worktree in editor`,
+        description: thrownErrorMessage(error, m) ?? gt`Failed to launch editor.`,
       });
     }
   };
@@ -202,8 +200,8 @@ export function T3FlowApprovalActions({
       ) : null}
 
       <Textarea
-        aria-label={gt("Resolution note")}
-        placeholder={gt("Optional note for the resolution log...")}
+        aria-label={gt`Resolution note`}
+        placeholder={gt`Optional note for the resolution log...`}
         rows={2}
         value={note}
         disabled={!canOperate || submittingOptionId !== null}

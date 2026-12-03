@@ -261,7 +261,7 @@ function SelectorCompareContent({
       compareQuery.refresh();
       toastManager.add({
         type: "info",
-        title: gt("This approval was already resolved"),
+        title: gt`This approval was already resolved`,
       });
       return;
     }
@@ -284,10 +284,8 @@ function SelectorCompareContent({
       if (isT3FlowStaleApprovalError(error)) {
         toastManager.add({
           type: "warning",
-          title: gt("Approval conflict"),
-          description: gt(
-            "This approval could not be applied. It may already be resolved, or a prerequisite (such as acknowledging unstaged conflicts or allowing early selection) is required.",
-          ),
+          title: gt`Approval conflict`,
+          description: gt`This approval could not be applied. It may already be resolved, or a prerequisite (such as acknowledging unstaged conflicts or allowing early selection) is required.`,
         });
         setConfirmVariant(null);
         t3FlowEnvironment.refreshRun(appAtomRegistry, environmentId, runId);
@@ -296,8 +294,8 @@ function SelectorCompareContent({
       }
       toastManager.add({
         type: "error",
-        title: gt("Could not select winner"),
-        description: thrownErrorMessage(error, m) ?? gt("Failed to resolve selector."),
+        title: gt`Could not select winner`,
+        description: thrownErrorMessage(error, m) ?? gt`Failed to resolve selector.`,
       });
       return;
     }
@@ -398,8 +396,8 @@ function SelectorCompareContent({
                     </T>
                   </p>
                   <Textarea
-                    aria-label={gt("Selection note")}
-                    placeholder={gt("Optional note...")}
+                    aria-label={gt`Selection note`}
+                    placeholder={gt`Optional note...`}
                     rows={2}
                     value={note}
                     disabled={isSubmitting}

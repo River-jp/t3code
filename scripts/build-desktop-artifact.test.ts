@@ -2365,6 +2365,9 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
                     return ChildProcessSpawner.makeHandle({
                       pid: ChildProcessSpawner.ProcessId(42),
                       exitCode: Deferred.await(exitDeferred),
+                      exitStatus: Deferred.await(exitDeferred).pipe(
+                        Effect.map((code) => ({ _tag: "Exited" as const, code })),
+                      ),
                       isRunning: Deferred.isDone(exitDeferred).pipe(Effect.map((d) => !d)),
                       kill: () =>
                         Effect.sync(() => {

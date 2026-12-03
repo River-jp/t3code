@@ -4,7 +4,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { formatT3FlowDurationMs } from "@t3tools/client-runtime/state/t3Flow";
 import type { EnvironmentId, T3FlowCooldownListResult } from "@t3tools/contracts";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, ClockIcon, Trash2Icon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
@@ -90,20 +90,21 @@ export function T3FlowCooldownsPanel({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Could not clear cooldowns"),
-        description: thrownErrorMessage(error, m) ?? gt("The cooldown request failed."),
+        title: gt`Could not clear cooldowns`,
+        description: thrownErrorMessage(error, m) ?? gt`The cooldown request failed.`,
       });
       return;
     }
 
     toastManager.add({
       type: "success",
-      title: gt(
-        "{count, plural, one {Cleared {count} cooldown} other {Cleared {count} cooldowns}}",
+      title: gt`${plural(
+        { count: result.value.cleared },
         {
-          count: result.value.cleared,
+          one: part`Cleared ${{ count: result.value.cleared }} cooldown`,
+          other: part`Cleared ${{ count: result.value.cleared }} cooldowns`,
         },
-      ),
+      )}`,
     });
     setConfirmTarget(null);
   };

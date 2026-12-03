@@ -73,7 +73,7 @@ export function T3FlowDagGraph({
     <div className="overflow-x-auto rounded-xl border bg-muted/20 p-2">
       <div
         role="region"
-        aria-label={gt("Workflow DAG")}
+        aria-label={gt`Workflow DAG`}
         className="relative"
         style={{ width: canvasWidth, height: canvasHeight }}
       >
@@ -147,7 +147,7 @@ export function T3FlowDagGraph({
                       <div className="flex items-center gap-1.5">
                         {hasPending ? (
                           <span
-                            aria-label={gt("Pending approval")}
+                            aria-label={gt`Pending approval`}
                             className="size-2 shrink-0 rounded-full bg-warning motion-safe:animate-pulse"
                           />
                         ) : null}

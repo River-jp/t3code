@@ -1854,7 +1854,7 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:flows",
       searchTerms: ["flows", "flow", "dag", "workflow", "orchestration", "approvals", "t3-flow"],
-      title: gt("Open flows"),
+      title: gt`Open flows`,
       icon: <WorkflowIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/flows" });

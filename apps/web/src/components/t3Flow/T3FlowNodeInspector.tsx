@@ -367,9 +367,8 @@ function NodeInspectorContent({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title:
-          confirmAction === "cancel" ? gt("Could not cancel node") : gt("Could not reopen node"),
-        description: thrownErrorMessage(error, m) ?? gt("The node request failed."),
+        title: confirmAction === "cancel" ? gt`Could not cancel node` : gt`Could not reopen node`,
+        description: thrownErrorMessage(error, m) ?? gt`The node request failed.`,
       });
       return;
     }
@@ -404,9 +403,9 @@ function NodeInspectorContent({
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 px-6 pb-6">
           <div className="flex flex-wrap items-center gap-2">
-            <ShaChip label={gt("Base")} sha={node.baseSha} />
-            <ShaChip label={gt("Candidate")} sha={node.candidateSha} />
-            <ShaChip label={gt("Accepted")} sha={node.acceptedSha} />
+            <ShaChip label={gt`Base`} sha={node.baseSha} />
+            <ShaChip label={gt`Candidate`} sha={node.candidateSha} />
+            <ShaChip label={gt`Accepted`} sha={node.acceptedSha} />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

@@ -330,8 +330,8 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               }
               label={
                 pendingFlowAttentionCount > 0
-                  ? gt("Flows ({count} pending)", { count: pendingFlowAttentionCount })
-                  : gt("Flows")
+                  ? gt`Flows (${{ count: pendingFlowAttentionCount }} pending)`
+                  : gt`Flows`
               }
               onClick={handleFlowsClick}
             />

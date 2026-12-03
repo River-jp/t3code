@@ -1,5 +1,5 @@
 import type { T3FlowDaemonStatus, T3FlowRunDetailResult } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 import {
   CheckCircle2Icon,
   LayersIcon,
@@ -26,120 +26,122 @@ type NodeKind = NodeRecord["nodeKind"];
 type EffectiveRunStatus = T3FlowRunDetailResult["effectiveStatus"];
 type ApprovalRecord = T3FlowRunDetailResult["approvals"][number];
 
+type MessageText = string | Msg;
+
 const NODE_STATE_PRESENTATION: Record<
   NodeState,
-  { readonly label: string; readonly variant: BadgeVariant }
+  { readonly label: MessageText; readonly variant: BadgeVariant }
 > = {
-  PENDING: { label: msg("Pending", { $context: "t3-flow node state" }), variant: "secondary" },
+  PENDING: { label: msg({ context: "t3-flow node state" })`Pending`, variant: "secondary" },
   SYNTHESIZING_BASE: {
-    label: msg("Synthesizing base", { $context: "t3-flow node state" }),
+    label: msg({ context: "t3-flow node state" })`Synthesizing base`,
     variant: "info",
   },
   RESOLVING_CONFLICT: {
-    label: msg("Resolving conflict", { $context: "t3-flow node state" }),
+    label: msg({ context: "t3-flow node state" })`Resolving conflict`,
     variant: "warning",
   },
   PREPARING_WT: {
-    label: msg("Preparing worktree", { $context: "t3-flow node state" }),
+    label: msg({ context: "t3-flow node state" })`Preparing worktree`,
     variant: "info",
   },
-  RUNNING: { label: msg("Running", { $context: "t3-flow node state" }), variant: "info" },
+  RUNNING: { label: msg({ context: "t3-flow node state" })`Running`, variant: "info" },
   SNAPSHOTTING: {
-    label: msg("Snapshotting", { $context: "t3-flow node state" }),
+    label: msg({ context: "t3-flow node state" })`Snapshotting`,
     variant: "info",
   },
   GATE_CHECKING: {
-    label: msg("Checking gates", { $context: "t3-flow node state" }),
+    label: msg({ context: "t3-flow node state" })`Checking gates`,
     variant: "info",
   },
-  ACCEPTING: { label: msg("Accepting", { $context: "t3-flow node state" }), variant: "info" },
+  ACCEPTING: { label: msg({ context: "t3-flow node state" })`Accepting`, variant: "info" },
   RETRY_PENDING: {
-    label: msg("Retry pending", { $context: "t3-flow node state" }),
+    label: msg({ context: "t3-flow node state" })`Retry pending`,
     variant: "warning",
   },
   WAITING_HUMAN: {
-    label: msg("Waiting for review", { $context: "t3-flow node state" }),
+    label: msg({ context: "t3-flow node state" })`Waiting for review`,
     variant: "warning",
   },
-  ACCEPTED: { label: msg("Accepted", { $context: "t3-flow node state" }), variant: "success" },
-  STALE: { label: msg("Stale", { $context: "t3-flow node state" }), variant: "outline" },
-  CANCELLED: { label: msg("Cancelled", { $context: "t3-flow node state" }), variant: "error" },
+  ACCEPTED: { label: msg({ context: "t3-flow node state" })`Accepted`, variant: "success" },
+  STALE: { label: msg({ context: "t3-flow node state" })`Stale`, variant: "outline" },
+  CANCELLED: { label: msg({ context: "t3-flow node state" })`Cancelled`, variant: "error" },
 };
 
 const RUN_STATUS_PRESENTATION: Record<
   EffectiveRunStatus,
-  { readonly label: string; readonly variant: BadgeVariant }
+  { readonly label: MessageText; readonly variant: BadgeVariant }
 > = {
-  RUNNING: { label: msg("Running", { $context: "t3-flow run status" }), variant: "info" },
-  PAUSED: { label: msg("Paused", { $context: "t3-flow run status" }), variant: "secondary" },
+  RUNNING: { label: msg({ context: "t3-flow run status" })`Running`, variant: "info" },
+  PAUSED: { label: msg({ context: "t3-flow run status" })`Paused`, variant: "secondary" },
   WAITING_HUMAN: {
-    label: msg("Waiting for review", { $context: "t3-flow run status" }),
+    label: msg({ context: "t3-flow run status" })`Waiting for review`,
     variant: "warning",
   },
-  COMPLETED: { label: msg("Completed", { $context: "t3-flow run status" }), variant: "success" },
-  FAILED: { label: msg("Failed", { $context: "t3-flow run status" }), variant: "error" },
-  CANCELLED: { label: msg("Cancelled", { $context: "t3-flow run status" }), variant: "error" },
+  COMPLETED: { label: msg({ context: "t3-flow run status" })`Completed`, variant: "success" },
+  FAILED: { label: msg({ context: "t3-flow run status" })`Failed`, variant: "error" },
+  CANCELLED: { label: msg({ context: "t3-flow run status" })`Cancelled`, variant: "error" },
 };
 
 const RISK_LEVEL_PRESENTATION: Record<
   ApprovalRecord["riskLevel"],
-  { readonly label: string; readonly variant: BadgeVariant }
+  { readonly label: MessageText; readonly variant: BadgeVariant }
 > = {
-  low: { label: msg("Low risk", { $context: "t3-flow approval risk" }), variant: "secondary" },
-  medium: { label: msg("Medium risk", { $context: "t3-flow approval risk" }), variant: "warning" },
-  high: { label: msg("High risk", { $context: "t3-flow approval risk" }), variant: "error" },
+  low: { label: msg({ context: "t3-flow approval risk" })`Low risk`, variant: "secondary" },
+  medium: { label: msg({ context: "t3-flow approval risk" })`Medium risk`, variant: "warning" },
+  high: { label: msg({ context: "t3-flow approval risk" })`High risk`, variant: "error" },
 };
 
-const APPROVAL_KIND_LABELS: Record<ApprovalRecord["kind"], string> = {
-  gate_approval: msg("Gate approval", { $context: "t3-flow approval kind" }),
-  conflict: msg("Merge conflict", { $context: "t3-flow approval kind" }),
-  circuit_breaker: msg("Circuit breaker", { $context: "t3-flow approval kind" }),
-  decision: msg("Decision", { $context: "t3-flow approval kind" }),
-  failure: msg("Failure recovery", { $context: "t3-flow approval kind" }),
+const APPROVAL_KIND_LABELS: Record<ApprovalRecord["kind"], MessageText> = {
+  gate_approval: msg({ context: "t3-flow approval kind" })`Gate approval`,
+  conflict: msg({ context: "t3-flow approval kind" })`Merge conflict`,
+  circuit_breaker: msg({ context: "t3-flow approval kind" })`Circuit breaker`,
+  decision: msg({ context: "t3-flow approval kind" })`Decision`,
+  failure: msg({ context: "t3-flow approval kind" })`Failure recovery`,
 };
 
 const NODE_KIND_PRESENTATION: Record<
   NodeKind,
-  { readonly label: string; readonly Icon: LucideIcon }
+  { readonly label: MessageText; readonly Icon: LucideIcon }
 > = {
-  task: { label: msg("Task", { $context: "t3-flow node kind" }), Icon: CheckCircle2Icon },
-  selector: { label: msg("Selector", { $context: "t3-flow node kind" }), Icon: LayersIcon },
+  task: { label: msg({ context: "t3-flow node kind" })`Task`, Icon: CheckCircle2Icon },
+  selector: { label: msg({ context: "t3-flow node kind" })`Selector`, Icon: LayersIcon },
   conflict_resolver: {
-    label: msg("Conflict resolver", { $context: "t3-flow node kind" }),
+    label: msg({ context: "t3-flow node kind" })`Conflict resolver`,
     Icon: WrenchIcon,
   },
-  review: { label: msg("Review", { $context: "t3-flow node kind" }), Icon: ShieldCheckIcon },
+  review: { label: msg({ context: "t3-flow node kind" })`Review`, Icon: ShieldCheckIcon },
 };
 
 const DAEMON_STATE_PRESENTATION: Record<
   T3FlowDaemonStatus["state"],
-  { readonly label: string; readonly variant: BadgeVariant }
+  { readonly label: MessageText; readonly variant: BadgeVariant }
 > = {
   running: {
-    label: msg("Daemon running", { $context: "t3-flow daemon status" }),
+    label: msg({ context: "t3-flow daemon status" })`Daemon running`,
     variant: "success",
   },
   starting: {
-    label: msg("Daemon starting", { $context: "t3-flow daemon status" }),
+    label: msg({ context: "t3-flow daemon status" })`Daemon starting`,
     variant: "info",
   },
   stopped: {
-    label: msg("Daemon stopped", { $context: "t3-flow daemon status" }),
+    label: msg({ context: "t3-flow daemon status" })`Daemon stopped`,
     variant: "secondary",
   },
   backoff: {
-    label: msg("Daemon restarting", { $context: "t3-flow daemon status" }),
+    label: msg({ context: "t3-flow daemon status" })`Daemon restarting`,
     variant: "warning",
   },
   unavailable: {
-    label: msg("Daemon unavailable", { $context: "t3-flow daemon status" }),
+    label: msg({ context: "t3-flow daemon status" })`Daemon unavailable`,
     variant: "error",
   },
 };
 
 const DAEMON_UNAVAILABLE_REASONS: Record<
   NonNullable<T3FlowDaemonStatus["unavailableReason"]>,
-  string
+  MessageText
 > = {
   cli_not_found: msg("The t3-flow CLI could not be found on this environment."),
   node_version: msg("Node.js version does not meet the t3-flow daemon requirement."),
@@ -150,10 +152,10 @@ const DAEMON_UNAVAILABLE_REASONS: Record<
   crashed: msg("The t3-flow daemon exited unexpectedly."),
 };
 
-const QUIESCENCE_LABELS: Record<T3FlowRunDetailResult["quiescence"]["kind"], string> = {
-  not_quiescent: msg("Active", { $context: "t3-flow quiescence" }),
-  ready_to_finalize: msg("Ready to finalize", { $context: "t3-flow quiescence" }),
-  stalled_incomplete: msg("Stalled", { $context: "t3-flow quiescence" }),
+const QUIESCENCE_LABELS: Record<T3FlowRunDetailResult["quiescence"]["kind"], MessageText> = {
+  not_quiescent: msg({ context: "t3-flow quiescence" })`Active`,
+  ready_to_finalize: msg({ context: "t3-flow quiescence" })`Ready to finalize`,
+  stalled_incomplete: msg({ context: "t3-flow quiescence" })`Stalled`,
 };
 
 export function nodeStatePresentation(state: NodeState, resolve: MessageResolver) {
@@ -189,7 +191,7 @@ export function daemonStatusPresentation(
 ) {
   if (!status) {
     return {
-      label: resolve(msg("Connecting", { $context: "t3-flow daemon status" })),
+      label: resolve(msg({ context: "t3-flow daemon status" })`Connecting`),
       variant: "secondary" as BadgeVariant,
       reasonText: null,
     };
