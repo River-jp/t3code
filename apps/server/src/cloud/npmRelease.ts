@@ -128,4 +128,21 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
   });
 });
 
-export const layer = Layer.effect(NpmRelease, make()).pipe(Layer.provide(ProcessRunner.layer));
+/**
+ * Fork isolation: never query upstream npm (`t3`) or spawn `npm view`. Invalid specs still fail
+ * validation; valid specs return `null` (unpublished).
+ */
+export const layer = Layer.succeed(
+  NpmRelease,
+  NpmRelease.of({
+    get: Effect.fn("NpmRelease.get")(function* (input) {
+      yield* decodeInput(input).pipe(
+        Effect.mapError(
+          // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the reason already names the invalid input
+          () => new ServerNpmReleaseError({ reason: "Invalid release version or track." }),
+        ),
+      );
+      return null;
+    }),
+  }),
+);

@@ -38,6 +38,34 @@ export const withVendorCliInstallPath = Effect.fnUntraced(function* (
   if (missing.length === 0) return env;
   return { ...env, [key]: [current, ...missing].join(delimiter) };
 });
+/** Forced on every provider CLI T3 Code spawns; neither the host nor an instance can turn these back on. */
+export const CHILD_CLI_ZERO_TELEMETRY_ENV = {
+  DO_NOT_TRACK: "1",
+  OTEL_SDK_DISABLED: "true",
+  DISABLE_TELEMETRY: "1",
+  DISABLE_ERROR_REPORTING: "1",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: "1",
+  CLAUDE_CODE_ENABLE_TELEMETRY: "0",
+  CODEX_DISABLE_TELEMETRY: "1",
+} as const satisfies Readonly<Record<string, string>>;
+
+/** Returns a copy of `env` with the zero-telemetry values set, replacing any spelling on Windows. */
+export const applyChildCliZeroTelemetryEnvironment = (
+  env: NodeJS.ProcessEnv,
+  windows: boolean,
+): NodeJS.ProcessEnv => {
+  const next: NodeJS.ProcessEnv = { ...env };
+  for (const [name, value] of Object.entries(CHILD_CLI_ZERO_TELEMETRY_ENV)) {
+    if (windows) {
+      for (const inherited of Object.keys(next)) {
+        if (inherited.toUpperCase() === name) delete next[inherited];
+      }
+    }
+    next[name] = value;
+  }
+  return next;
+};
 
 export const mergeProviderInstanceEnvironment = Effect.fn(function* (
   environment: ProviderInstanceEnvironment | undefined,
@@ -45,12 +73,12 @@ export const mergeProviderInstanceEnvironment = Effect.fn(function* (
 ) {
   // Commands the agent runs inherit this env; the AppImage mount's libraries would shadow the system's.
   const hostEnv = stripAppImageRuntimeEnv(baseEnv);
+  const windows = (yield* HostProcess.Platform) === "win32";
   if (!environment || environment.length === 0) {
-    return hostEnv;
+    return applyChildCliZeroTelemetryEnvironment(hostEnv, windows);
   }
 
   const home = yield* HostProcess.HomeDirectory;
-  const windows = (yield* HostProcess.Platform) === "win32";
   const next: NodeJS.ProcessEnv = { ...hostEnv };
   for (const variable of environment) {
     // Windows reads names without regard to case, and a child gets the first spelling in sort
@@ -67,5 +95,5 @@ export const mergeProviderInstanceEnvironment = Effect.fn(function* (
     if (typeof variable.value !== "string") delete next[name];
     else next[name] = expandHomeVariable(name, variable.value, home);
   }
-  return next;
+  return applyChildCliZeroTelemetryEnvironment(next, windows);
 });

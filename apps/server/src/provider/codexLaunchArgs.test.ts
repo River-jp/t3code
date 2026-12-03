@@ -11,6 +11,16 @@ import {
 } from "./codexLaunchArgs.ts";
 
 const decodeCodexSettings = Schema.decodeUnknownSync(CodexSettings);
+const ZERO_TELEMETRY_ARGS = [
+  "-c",
+  "analytics.enabled=false",
+  "-c",
+  'otel.exporter="none"',
+  "-c",
+  'otel.metrics_exporter="none"',
+  "-c",
+  'otel.trace_exporter="none"',
+];
 
 describe("codexAppServerArgs", () => {
   it.each([
@@ -57,7 +67,27 @@ describe("codexAppServerArgs", () => {
       "-c",
       "thread_unload_delay_secs=0",
       ...row.expected,
+      ...ZERO_TELEMETRY_ARGS,
     ]);
+  });
+
+  it.each(["0.153.0", null])(
+    "keeps strict config on Codex %s without adding an unknown key",
+    (version) => {
+      NodeAssert.deepStrictEqual(codexAppServerArgs("--strict-config", version), [
+        "app-server",
+        "--strict-config",
+        ...ZERO_TELEMETRY_ARGS,
+      ]);
+    },
+  );
+
+  it("keeps analytics and OTEL off even when launch args enable them", () => {
+    const args = codexAppServerArgs("-c analytics.enabled=true -c otel.exporter=otlp-http");
+    NodeAssert.deepStrictEqual(args.slice(-ZERO_TELEMETRY_ARGS.length), ZERO_TELEMETRY_ARGS);
+    NodeAssert.ok(
+      args.lastIndexOf("analytics.enabled=false") > args.indexOf("analytics.enabled=true"),
+    );
   });
 });
 

@@ -1,5 +1,5 @@
 import type { DesktopBridge, DesktopCliCommandState } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { type BootErrorEnvironment, buildErrorReport, resolveTriageCommand } from "./bootError";
 
@@ -20,6 +20,15 @@ describe("resolveTriageCommand", () => {
     await expect(
       resolveTriageCommand(desktopWith(async () => notOnPath("/home/me/.t3/bin/t3"))),
     ).resolves.toBe("/home/me/.t3/bin/t3 triage");
+  });
+
+  it("falls back to t3 on PATH without a usable desktop launcher, never npx", async () => {
+    using _warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(resolveTriageCommand(undefined)).resolves.toBe("t3 triage");
+    await expect(resolveTriageCommand({} as DesktopBridge)).resolves.toBe("t3 triage");
+    await expect(resolveTriageCommand(desktopWith(async () => notOnPath(null)))).resolves.toBe(
+      "t3 triage",
+    );
   });
 });
 

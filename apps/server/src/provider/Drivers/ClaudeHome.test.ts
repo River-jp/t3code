@@ -6,6 +6,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
+import { CHILD_CLI_ZERO_TELEMETRY_ENV } from "@t3tools/provider-core/server/instanceEnvironment";
+
 import {
   makeClaudeCapabilitiesCacheKey,
   makeClaudeContinuationGroupKey,
@@ -76,6 +78,7 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         ).toEqual({
           CLAUDE_CODE_ENTRYPOINT: "t3-code",
           KEEP: "1",
+          ...CHILD_CLI_ZERO_TELEMETRY_ENV,
         });
         expect(
           yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, instance, host),
@@ -83,6 +86,7 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
           CLAUDE_CODE_ENTRYPOINT: "instance",
           CLAUDE_EFFORT: "low",
           KEEP: "1",
+          ...CHILD_CLI_ZERO_TELEMETRY_ENV,
         });
 
         yield* fileSystem.writeFileString(
@@ -98,5 +102,29 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
             .CLAUDE_CODE_ENTRYPOINT,
         ).toBe("instance");
       }),
+  );
+
+  it.effect("keeps zero-telemetry values when host or instance env enables telemetry", () =>
+    Effect.gen(function* () {
+      const host = { CLAUDE_CODE_ENABLE_TELEMETRY: "1", DISABLE_TELEMETRY: "0", KEEP: "1" };
+      const instance = [
+        { name: "DO_NOT_TRACK", value: "0", sensitive: false },
+        { name: "CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY", value: "0", sensitive: false },
+      ];
+      const merged = yield* mergeClaudeProcessEnvironment(
+        { homePath: "", enabled: true },
+        instance,
+        host,
+      );
+      expect(merged).toMatchObject(CHILD_CLI_ZERO_TELEMETRY_ENV);
+      expect(merged.KEEP).toBe("1");
+
+      expect(
+        yield* makeClaudeEnvironment({ homePath: "" }, { CLAUDE_CODE_ENABLE_TELEMETRY: "1" }),
+      ).toMatchObject(CHILD_CLI_ZERO_TELEMETRY_ENV);
+      expect(yield* makeClaudeEnvironment({ homePath: "~/.claude-work" }, host)).toMatchObject(
+        CHILD_CLI_ZERO_TELEMETRY_ENV,
+      );
+    }),
   );
 });

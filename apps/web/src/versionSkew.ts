@@ -5,6 +5,7 @@ import type {
   ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
+import { CLI_INSTALL_PS1_COMMAND, CLI_INSTALL_SH_URL } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
@@ -104,18 +105,20 @@ export function supportsDesktopAppUpdate(
 export function manualServerUpdateCommand(
   targetVersion: string,
   installation?: ServerInstallation,
+  platform?: string,
 ): string {
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-  if (installation?.kind === "npm-global") {
-    return `npm install --global --prefix ${quote(installation.prefix)} t3@${targetVersion}`;
-  }
   if (installation?.kind === "t3-launcher") {
     // An inherited T3CODE_HOME would otherwise send the update to a home the launcher is not in.
     return `${quote(installation.launcher)} update --base-dir ${quote(installation.baseDir)} ${targetVersion}`;
   }
-  const runner =
-    installation?.kind === "pnpm-dlx" ? "pnpm dlx" : installation?.kind === "bunx" ? "bunx" : "npx";
-  return `${runner} t3@${targetVersion}`;
+  // Every other install is replaced through this fork's release installer, never upstream's npm package.
+  if (platform === "win32") {
+    const psQuoted = `'${targetVersion.replaceAll("'", "''")}'`;
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- PowerShell command, not user-facing prose
+    return `try { $env:T3CODE_VERSION=${psQuoted}; ${CLI_INSTALL_PS1_COMMAND} } finally { Remove-Item Env:T3CODE_VERSION -ErrorAction SilentlyContinue }`;
+  }
+  return `curl -fsSL ${CLI_INSTALL_SH_URL} | T3CODE_VERSION=${quote(targetVersion)} sh`;
 }
 
 export function buildVersionMismatchDismissalKey(

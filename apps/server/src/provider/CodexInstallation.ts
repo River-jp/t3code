@@ -5,6 +5,7 @@ import {
   type ServerProviderCompatibilityAdvisory,
 } from "@t3tools/contracts";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
+import { applyChildCliZeroTelemetryEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { cliArchiveTarCommand, parseChecksums } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -202,7 +203,7 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
   const environment = yield* HostProcess.Environment;
   // Spawns extend process.env, so only an env with the AppImage keys set to undefined removes them.
   const appImageFreeEnv = stripAppImageRuntimeEnv(environment);
-  const spawnEnv = appImageFreeEnv === environment ? {} : { env: appImageFreeEnv, extendEnv: true };
+  const appImageEnvOverlay = appImageFreeEnv === environment ? {} : appImageFreeEnv;
   const arch = yield* HostProcess.Architecture;
   const asset =
     options.releaseAsset === undefined
@@ -419,11 +420,15 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
     command: string,
     args: ReadonlyArray<string>,
   ) {
-    const resolved = yield* resolveSpawnCommand(command, args).pipe(
+    const env = {
+      env: applyChildCliZeroTelemetryEnvironment(appImageEnvOverlay, platform === "win32"),
+      extendEnv: true,
+    };
+    const resolved = yield* resolveSpawnCommand(command, args, env).pipe(
       Effect.provideService(HostProcess.Platform, platform),
     );
     const child = yield* spawner.spawn(
-      ChildProcess.make(resolved.command, resolved.args, { ...spawnEnv, shell: resolved.shell }),
+      ChildProcess.make(resolved.command, resolved.args, { shell: resolved.shell, ...env }),
     );
     const [output, , exitCode] = yield* Effect.all(
       [
