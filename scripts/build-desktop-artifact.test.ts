@@ -1030,6 +1030,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
         assert.include(commands, "powershell.exe");
         assert.include(commands, "cargo");
+        assert.instanceOf(error, WindowsDesktopBuildPrerequisitesMissingError);
         assert.deepStrictEqual(error.missing, ["rust", "msvc"]);
       }),
     ),
