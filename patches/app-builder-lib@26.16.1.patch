@@ -153,3 +153,55 @@ index 053772f55ca6ece52f0a34c4fa0f05c9a5f07bd2..3f603a3719be36ed3a9fb96bb2f3aace
  SetOutPath $INSTDIR
  
  !ifdef UNINSTALLER_ICON
+diff --git a/out/util/resEdit.js b/out/util/resEdit.js
+index 7a5cbc14a9..352f270481 100644
+--- a/out/util/resEdit.js
++++ b/out/util/resEdit.js
+@@ -29,7 +29,21 @@ async function editWindowsResources(opts) {
+         patchManifestExecutionLevel(res, opts.requestedExecutionLevel, opts.file);
+     }
+     res.outputResource(executable);
+-    await (0, promises_1.writeFile)(opts.file, Buffer.from(executable.generate()));
++    // Retry transient Windows file locks (e.g. real-time AV scan right after @electron/fuses writes the exe).
++    const output = Buffer.from(executable.generate());
++    for (let attempt = 0; ; attempt += 1) {
++        try {
++            await (0, promises_1.writeFile)(opts.file, output);
++            break;
++        }
++        catch (error) {
++            const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
++            if ((code !== "EBUSY" && code !== "EPERM" && code !== "EACCES" && !(process.platform === "win32" && code === "UNKNOWN")) || attempt >= 20) {
++                throw error;
++            }
++            await new Promise(resolve => setTimeout(resolve, 250 * Math.min(attempt + 1, 4)));
++        }
++    }
+ }
+ function patchManifestExecutionLevel(res, level, file) {
+     const manifestEntry = res.entries.find(e => e.type === 24 && e.id === 1);
+diff --git a/out/platformPackager.js b/out/platformPackager.js
+index 26a1cb8717..d95b74c66a 100644
+--- a/out/platformPackager.js
++++ b/out/platformPackager.js
+@@ -321,7 +321,19 @@ class PlatformPackager {
+         const electronBinaryPath = path.join(appOutDir, `${executableName}${ext}`);
+         builder_util_1.log.info({ electronPath: builder_util_1.log.filePath(electronBinaryPath) }, "executing @electron/fuses");
+         const { flipFuses } = await (0, dynamicImport_1.dynamicImport)("@electron/fuses");
+-        return flipFuses(electronBinaryPath, fuses);
++        // Retry transient Windows file locks (e.g. real-time AV scan right after afterPack runs the exe).
++        for (let attempt = 0; ; attempt += 1) {
++            try {
++                return await flipFuses(electronBinaryPath, fuses);
++            }
++            catch (error) {
++                const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
++                if ((code !== "EBUSY" && code !== "EPERM" && code !== "EACCES" && !(process.platform === "win32" && code === "UNKNOWN")) || attempt >= 20) {
++                    throw error;
++                }
++                await new Promise(resolve => setTimeout(resolve, 250 * Math.min(attempt + 1, 4)));
++            }
++        }
+     }
+     async doSignAfterPack(outDir, appOutDir, platformName, arch, platformSpecificBuildOptions, targets) {
+         const asarOptions = await this.computeAsarOptions(platformSpecificBuildOptions);
