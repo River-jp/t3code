@@ -524,6 +524,25 @@ const buildObservabilityFragment = (observabilitySettings: BackendObservabilityS
   }),
 });
 
+const DEFAULT_SERVER_MAX_OLD_SPACE_SIZE_MB = 768;
+// Electron's 4 GB pointer-compression cage makes larger heaps pointless.
+const MIN_SERVER_MAX_OLD_SPACE_SIZE_MB = 256;
+const MAX_SERVER_MAX_OLD_SPACE_SIZE_MB = 4096;
+const SERVER_HEAP_CAP_DISABLED_VALUES = new Set(["0", "default", "off", "disabled", "none"]);
+
+/** `undefined` omits the flag so V8 keeps its own default heap limit. */
+export const resolveServerMaxOldSpaceSizeMb = (env: NodeJS.ProcessEnv): number | undefined => {
+  const raw = env.T3CODE_SERVER_MAX_OLD_SPACE_SIZE_MB?.trim().toLowerCase();
+  if (raw === undefined || raw.length === 0) return DEFAULT_SERVER_MAX_OLD_SPACE_SIZE_MB;
+  if (SERVER_HEAP_CAP_DISABLED_VALUES.has(raw)) return undefined;
+  if (!/^\d+$/.test(raw)) return DEFAULT_SERVER_MAX_OLD_SPACE_SIZE_MB;
+  const parsed = Number.parseInt(raw, 10);
+  return Math.min(
+    MAX_SERVER_MAX_OLD_SPACE_SIZE_MB,
+    Math.max(MIN_SERVER_MAX_OLD_SPACE_SIZE_MB, parsed),
+  );
+};
+
 const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolvePrimary")(
   function* (
     input: SharedBootstrapInput & {
@@ -540,6 +559,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
     const backendExposure = yield* serverExposure.backendConfig;
+    const maxOldSpaceSizeMb = resolveServerMaxOldSpaceSizeMb(yield* HostProcess.Environment);
 
     const bootstrap = {
       mode: "desktop" as const,
@@ -567,7 +587,9 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
     return {
       executablePath: process.execPath,
       // Packaged builds have a separate cache; --require prevents cache settings leaking to provider subprocesses.
+      // The heap cap is an argument, not NODE_OPTIONS, for the same reason.
       args: [
+        ...(maxOldSpaceSizeMb !== undefined ? [`--max-old-space-size=${maxOldSpaceSizeMb}`] : []),
         ...(environment.isPackaged ? ["--require", environment.compileCachePath] : []),
         environment.backendEntryPath,
         "--bootstrap-fd",
