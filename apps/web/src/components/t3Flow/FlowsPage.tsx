@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { formatT3FlowDurationMs, formatT3FlowMicroUsd } from "@t3tools/client-runtime/state/t3Flow";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, PlusIcon, WorkflowIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -134,9 +134,13 @@ function T3FlowRunsList({
                 </Badge>
                 {run.pendingApprovalCount > 0 ? (
                   <Badge size="sm" variant="warning">
-                    {gt("{count, plural, one {{count} approval} other {{count} approvals}}", {
-                      count: run.pendingApprovalCount,
-                    })}
+                    {gt`${plural(
+                      { count: run.pendingApprovalCount },
+                      {
+                        one: part`${{ count: run.pendingApprovalCount }} approval`,
+                        other: part`${{ count: run.pendingApprovalCount }} approvals`,
+                      },
+                    )}`}
                   </Badge>
                 ) : null}
               </div>
@@ -229,7 +233,7 @@ function FlowsEnvironmentContent({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkspacePageHeader electron={isElectron} className="bg-background">
-        <WorkspaceBreadcrumb ariaLabel={gt("Flows breadcrumb")}>
+        <WorkspaceBreadcrumb ariaLabel={gt`Flows breadcrumb`}>
           <WorkspaceBreadcrumbItem current>
             <h1 className="truncate">
               <T>Flows</T>
@@ -255,7 +259,7 @@ function FlowsEnvironmentContent({
                 }
               }}
             >
-              <SelectTrigger size="compact" aria-label={gt("Environment")}>
+              <SelectTrigger size="compact" aria-label={gt`Environment`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectPopup>
@@ -302,7 +306,7 @@ function FlowsEnvironmentContent({
           <Button
             size="icon-sm"
             variant="outline"
-            aria-label={gt("Refresh flows")}
+            aria-label={gt`Refresh flows`}
             onClick={handleRefresh}
           >
             <RefreshIcon size="sm" />
@@ -484,7 +488,7 @@ export function FlowsPage() {
     return (
       <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none">
         <WorkspacePageHeader electron={isElectron} className="bg-background">
-          <WorkspaceBreadcrumb ariaLabel={gt("Flows breadcrumb")}>
+          <WorkspaceBreadcrumb ariaLabel={gt`Flows breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
               <h1 className="truncate">
                 <T>Flows</T>

@@ -3,7 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { formatT3FlowDurationMs, formatT3FlowMicroUsd } from "@t3tools/client-runtime/state/t3Flow";
 import type { EditorId, EnvironmentId } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
@@ -163,8 +163,8 @@ export function T3FlowRunDetail({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Run action failed"),
-        description: thrownErrorMessage(error, m) ?? gt("The run command failed."),
+        title: gt`Run action failed`,
+        description: thrownErrorMessage(error, m) ?? gt`The run command failed.`,
       });
       return;
     }
@@ -318,12 +318,13 @@ export function T3FlowRunDetail({
         <Alert variant="warning">
           <AlertCircleIcon />
           <AlertTitle>
-            {gt(
-              "{count, plural, one {{count} pending approval} other {{count} pending approvals}}",
+            {gt`${plural(
+              { count: pendingApprovals.length },
               {
-                count: pendingApprovals.length,
+                one: part`${{ count: pendingApprovals.length }} pending approval`,
+                other: part`${{ count: pendingApprovals.length }} pending approvals`,
               },
-            )}
+            )}`}
           </AlertTitle>
           <AlertDescription>
             <div className="flex flex-wrap gap-1.5 pt-1">
