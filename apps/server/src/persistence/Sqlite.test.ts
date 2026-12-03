@@ -79,6 +79,29 @@ it.effect.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
   },
 );
 
+it.effect("keeps reader page caches small and the writer's temp store in memory", () => {
+  const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-sqlite-memory-"));
+  const persistence = SqlitePersistence.layerFromPath(NodePath.join(tempDir, "state.sqlite")).pipe(
+    Layer.provide(NodeServices.layer),
+  );
+
+  return Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const readerCache = yield* sql<{ readonly cache_size: number }>`PRAGMA cache_size`.pipe(
+      NodeSqliteClient.readOnly,
+    );
+    assert.equal(readerCache[0]?.cache_size, -1024);
+    // 2 is MEMORY; the writer's own connection keeps SQLite's default cache.
+    const writerTempStore = yield* sql<{ readonly temp_store: number }>`PRAGMA temp_store`;
+    assert.equal(writerTempStore[0]?.temp_store, 2);
+    const writerCache = yield* sql<{ readonly cache_size: number }>`PRAGMA cache_size`;
+    assert.equal(writerCache[0]?.cache_size, -2000);
+  }).pipe(
+    Effect.provide(persistence),
+    Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tempDir, { recursive: true, force: true }))),
+  );
+});
+
 it.effect("drops planner statistics a database already has", () => {
   const tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-sqlite-stats-"));
   const dbPath = NodePath.join(tempDir, "state.sqlite");

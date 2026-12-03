@@ -227,7 +227,78 @@ const withPackagedWslHarness = <A, E, R>(
     );
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
+describe("resolveServerMaxOldSpaceSizeMb", () => {
+  const resolve = (value: string | undefined) =>
+    DesktopBackendConfiguration.resolveServerMaxOldSpaceSizeMb(
+      value === undefined ? {} : { T3CODE_SERVER_MAX_OLD_SPACE_SIZE_MB: value },
+    );
+
+  it("defaults to 768 MB", () => {
+    assert.equal(resolve(undefined), 768);
+    assert.equal(resolve(""), 768);
+    assert.equal(resolve("   "), 768);
+  });
+
+  it("accepts a custom override", () => {
+    assert.equal(resolve("1024"), 1024);
+    assert.equal(resolve(" 2048 "), 2048);
+  });
+
+  it("clamps to the supported range", () => {
+    assert.equal(resolve("128"), 256);
+    assert.equal(resolve("1"), 256);
+    assert.equal(resolve("8192"), 4096);
+  });
+
+  it("disables the cap for off-like values", () => {
+    for (const value of ["0", "default", "off", "disabled", "none", " OFF ", "Default"]) {
+      assert.isUndefined(resolve(value), value);
+    }
+  });
+
+  it("falls back to the default for invalid input", () => {
+    for (const value of ["abc", "-5", "12.5", "1e3", "768MB"]) {
+      assert.equal(resolve(value), 768, value);
+    }
+  });
+});
+
 describe("DesktopBackendConfiguration", () => {
+  it.effect("resolvePrimary applies the heap cap override before --require", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const config = yield* configuration.resolvePrimary;
+        assert.deepEqual(config.args.slice(0, 3), [
+          "--max-old-space-size=1024",
+          "--require",
+          environment.compileCachePath,
+        ]);
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_SERVER_MAX_OLD_SPACE_SIZE_MB: "1024",
+        }),
+      ),
+    ),
+  );
+
+  it.effect("resolvePrimary omits the heap cap when disabled", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const config = yield* configuration.resolvePrimary;
+        assert.isFalse(config.args.some((arg) => arg.startsWith("--max-old-space-size")));
+        assert.deepEqual(config.args.slice(0, 2), ["--require", environment.compileCachePath]);
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_SERVER_MAX_OLD_SPACE_SIZE_MB: "off",
+        }),
+      ),
+    ),
+  );
+
   it.effect("resolvePrimary produces a stable scoped bootstrap token", () =>
     withHarness(
       Effect.gen(function* () {
@@ -238,11 +309,13 @@ describe("DesktopBackendConfiguration", () => {
         const second = yield* configuration.resolvePrimary;
 
         assert.equal(first.executablePath, process.execPath);
-        assert.deepEqual(first.args.slice(0, 3), [
+        assert.deepEqual(first.args.slice(0, 4), [
+          "--max-old-space-size=768",
           "--require",
           environment.compileCachePath,
           environment.backendEntryPath,
         ]);
+        assert.isUndefined(first.env.NODE_OPTIONS);
         assert.equal(first.entryPath, environment.backendEntryPath);
         assert.equal(first.cwd, environment.backendCwd);
         assert.equal(first.captureOutput, true);
@@ -385,6 +458,7 @@ describe("DesktopBackendConfiguration", () => {
 
       assert.equal(config.runningDistro, "Ubuntu");
       assert.deepEqual(config.args.slice(0, 5), ["-d", "Ubuntu", "--cd", "~", "--exec"]);
+      assert.isFalse(config.args.some((arg) => arg.startsWith("--max-old-space-size")));
       assert.deepEqual(observedDistros, ["Ubuntu", "Ubuntu", "Ubuntu"]);
       assert.isTrue(Option.isNone(config.preflightFailure));
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),

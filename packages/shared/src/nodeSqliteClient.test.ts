@@ -29,6 +29,7 @@ const workerExits = vi.hoisted(() => new WeakMap<NodeWorkerThreads.Worker, Promi
 const silentWorkers = vi.hoisted(() => ({ on: false, readyOnTerminate: false }));
 const failingWorkers = vi.hoisted(() => ({ message: undefined as string | undefined }));
 const checkpointWorkers = vi.hoisted((): Array<NodeWorkerThreads.Worker> => []);
+const workerStartHooks = vi.hoisted((): Array<(worker: NodeWorkerThreads.Worker) => void> => []);
 
 vi.mock("node:worker_threads", async (importOriginal) => {
   const actual = await importOriginal<typeof NodeWorkerThreads>();
@@ -42,6 +43,7 @@ vi.mock("node:worker_threads", async (importOriginal) => {
             : args) as ConstructorParameters<typeof actual.Worker>),
       );
       startedWorkers.push(this);
+      for (const hook of workerStartHooks) hook(this);
       workerExits.set(this, new Promise((resolve) => this.once("exit", () => resolve())));
       if (args[1]?.workerData?.frames !== undefined) checkpointWorkers.push(this);
     }
@@ -56,6 +58,7 @@ vi.mock("node:worker_threads", async (importOriginal) => {
 
 const withReaderClient = <A, E>(
   use: (sql: SqlClient.SqlClient) => Effect.Effect<A, E, SqlClient.SqlClient>,
+  config?: Pick<SqliteClient.SqliteClientConfig, "readerIdleTimeoutMs">,
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -68,7 +71,7 @@ const withReaderClient = <A, E>(
       yield* sql`CREATE TABLE entries(name TEXT NOT NULL)`;
       yield* sql`INSERT INTO entries VALUES ('first')`;
       return yield* use(sql);
-    }).pipe(Effect.provide(SqliteClient.layer({ filename, readerWorker: true })));
+    }).pipe(Effect.provide(SqliteClient.layer({ filename, readerWorker: true, ...config })));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
 const countEntries = (sql: SqlClient.SqlClient) =>
@@ -643,6 +646,171 @@ it.effect("fails a read-only transaction whose reader stops, then starts a new r
       assert.equal(yield* countEntries(sql).pipe(SqliteClient.readOnly), 1);
       assert.equal(startedWorkers.length, startedBefore + 2);
     }),
+  ),
+);
+
+const IDLE_RETIREMENT = { readerIdleTimeoutMs: 50 };
+
+// Holds one read transaction per call, so slots are claimed in order and workers start in slot order.
+const holdReadTransactions = (sql: SqlClient.SqlClient, count: number) =>
+  Effect.gen(function* () {
+    const release = yield* Deferred.make<void>();
+    const held = yield* Queue.unbounded<void>();
+    const fibers: Array<Fiber.Fiber<number | undefined, SqlError.SqlError>> = [];
+    for (let index = 0; index < count; index += 1) {
+      fibers.push(
+        yield* sql
+          .withTransaction(
+            countEntries(sql).pipe(
+              Effect.andThen(Queue.offer(held, undefined)),
+              Effect.andThen(Deferred.await(release)),
+              Effect.andThen(countEntries(sql)),
+            ),
+          )
+          .pipe(SqliteClient.readOnly, Effect.forkChild),
+      );
+      yield* Queue.take(held);
+    }
+    return {
+      release: Deferred.succeed(release, undefined),
+      join: Effect.forEach(fibers, Fiber.join),
+    };
+  });
+
+const exited = (worker: NodeWorkerThreads.Worker) => Effect.promise(() => workerExits.get(worker)!);
+
+it.effect(
+  "retires burst readers when idle, keeps the first warm, and restarts them on the next burst",
+  () =>
+    withReaderClient(
+      (sql) =>
+        Effect.gen(function* () {
+          const startedBefore = startedWorkers.length;
+          const burst = yield* holdReadTransactions(sql, 3);
+          const readers = startedWorkers.slice(startedBefore);
+          assert.equal(readers.length, 3);
+          yield* burst.release;
+          assert.deepEqual(yield* burst.join, [1, 1, 1]);
+
+          yield* Effect.all([exited(readers[1]!), exited(readers[2]!)]);
+
+          // The warm reader serves the next read; a retired slot 0 would have needed a new worker.
+          assert.equal(yield* countEntries(sql).pipe(SqliteClient.readOnly), 1);
+          assert.equal(startedWorkers.length, startedBefore + 3);
+
+          const again = yield* holdReadTransactions(sql, 3);
+          assert.equal(startedWorkers.length, startedBefore + 5);
+          yield* again.release;
+          assert.deepEqual(yield* again.join, [1, 1, 1]);
+        }),
+      IDLE_RETIREMENT,
+    ),
+);
+
+it.effect("does not retire a reader inside an open read transaction", () =>
+  withReaderClient(
+    (sql) =>
+      Effect.gen(function* () {
+        const startedBefore = startedWorkers.length;
+        // Arm the second reader's idle timer, then claim it again before the timer fires.
+        const prior = yield* holdReadTransactions(sql, 2);
+        yield* prior.release;
+        yield* prior.join;
+        const long = yield* holdReadTransactions(sql, 2);
+        const [, inTransaction] = startedWorkers.slice(startedBefore);
+        assert.equal(startedWorkers.length, startedBefore + 2);
+        let transactionReaderExited = false;
+        void workerExits.get(inTransaction!)!.then(() => (transactionReaderExited = true));
+
+        // A later reader's idle retirement marks the passage of the idle timeout.
+        const short = yield* holdReadTransactions(sql, 1);
+        const [third] = startedWorkers.slice(startedBefore + 2);
+        assert.isDefined(third);
+        yield* short.release;
+        yield* short.join;
+        yield* exited(third!);
+        assert.isFalse(transactionReaderExited);
+
+        yield* long.release;
+        // The transaction's own second read still ran on its worker.
+        assert.deepEqual(yield* long.join, [1, 1]);
+        yield* exited(inTransaction!);
+      }),
+    { readerIdleTimeoutMs: 200 },
+  ),
+);
+
+it.effect("retires a reader whose interrupted read finished after its slot was released", () =>
+  withReaderClient(
+    (sql) =>
+      Effect.gen(function* () {
+        const startedBefore = startedWorkers.length;
+        const warm = yield* holdReadTransactions(sql, 1);
+
+        let queryPosted: () => void = () => {};
+        const posted = new Promise<void>((resolve) => {
+          queryPosted = resolve;
+        });
+        const hook = (worker: NodeWorkerThreads.Worker) => {
+          const postMessage = worker.postMessage.bind(worker);
+          worker.postMessage = ((...args: Parameters<typeof postMessage>) => {
+            postMessage(...args);
+            queryPosted();
+          }) as typeof worker.postMessage;
+        };
+        workerStartHooks.push(hook);
+        const slow = yield* sql`
+        WITH RECURSIVE counter(n) AS (
+          SELECT 1 UNION ALL SELECT n + 1 FROM counter WHERE n < 10000000
+        ) SELECT COUNT(*) AS count FROM counter
+      `.pipe(SqliteClient.readOnly, Effect.forkChild);
+        yield* Effect.promise(() => posted);
+        workerStartHooks.splice(workerStartHooks.indexOf(hook), 1);
+
+        // The worker is still running the query when its slot is released.
+        yield* Fiber.interrupt(slow);
+        yield* warm.release;
+        yield* warm.join;
+
+        // Only the reply that drains the abandoned query lets the idle timer start.
+        yield* exited(startedWorkers[startedBefore + 1]!);
+      }),
+    IDLE_RETIREMENT,
+  ),
+);
+
+it.effect("starts a new reader for a read that arrives as another is retired", () =>
+  withReaderClient(
+    (sql) =>
+      Effect.gen(function* () {
+        const startedBefore = startedWorkers.length;
+        const warm = yield* holdReadTransactions(sql, 1);
+        const burst = yield* holdReadTransactions(sql, 1);
+        const retiring = startedWorkers[startedBefore + 1]!;
+
+        // The read is released at the moment the retiring worker is told to close.
+        const closing = Deferred.makeUnsafe<void>();
+        const arriving = yield* Deferred.await(closing).pipe(
+          Effect.andThen(countEntries(sql).pipe(SqliteClient.readOnly)),
+          Effect.exit,
+          Effect.forkChild,
+        );
+        const postMessage = retiring.postMessage.bind(retiring);
+        retiring.postMessage = ((...args: Parameters<typeof postMessage>) => {
+          postMessage(...args);
+          if (args[0]?.type === "close") Deferred.doneUnsafe(closing, Exit.void);
+        }) as typeof retiring.postMessage;
+
+        yield* burst.release;
+        yield* burst.join;
+        assert.deepEqual(yield* Fiber.join(arriving), Exit.succeed(1));
+        yield* exited(retiring);
+        assert.equal(startedWorkers.length, startedBefore + 3);
+
+        yield* warm.release;
+        yield* warm.join;
+      }),
+    IDLE_RETIREMENT,
   ),
 );
 

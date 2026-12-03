@@ -30,6 +30,8 @@ import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import * as HostProcess from "@t3tools/shared/HostProcess";
+
 import * as DesktopBackendManager from "./DesktopBackendManager.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublisher.ts";
@@ -1046,4 +1048,201 @@ describe("DesktopBackendManager", () => {
       assert.isTrue(yield* Deferred.isDone(teardownFinished));
     }).pipe(Effect.provide(TestClock.layer())),
   );
+
+  describe("V8 heap cap fallback", () => {
+    const entryPath = "/server/bin.mjs";
+    const cappedArgs = [
+      "--max-old-space-size=768",
+      "--require",
+      "/cache.cjs",
+      entryPath,
+      "--bootstrap-fd",
+      "3",
+    ];
+    const uncappedArgs = ["--require", "/cache.cjs", entryPath, "--bootstrap-fd", "3"];
+    const cappedConfig: DesktopBackendManager.DesktopBackendStartConfig = {
+      ...baseConfig,
+      args: cappedArgs,
+    };
+    const oomMessage =
+      "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n";
+
+    it("detects V8 heap OOM exits", () => {
+      const detect = (
+        exitCode: number | undefined,
+        platform: NodeJS.Platform,
+        outputTail = "",
+        reason = `code=${exitCode}`,
+      ) => DesktopBackendManager.isV8HeapOomExit({ exitCode, reason, outputTail, platform });
+
+      assert.isTrue(detect(1, "linux", oomMessage));
+      assert.isTrue(detect(1, "win32", "<--- Last few GCs --->\nJavaScript heap out of memory"));
+      assert.isTrue(detect(0xc0000409, "win32"));
+      assert.isTrue(detect(-1073740791, "win32"));
+      assert.isTrue(detect(0x80000003, "win32"));
+      assert.isTrue(detect(-2147483645, "win32"));
+      assert.isTrue(detect(134, "linux"));
+      assert.isTrue(detect(134, "darwin"));
+      assert.isTrue(detect(undefined, "linux", "", "killed by SIGABRT"));
+
+      assert.isFalse(detect(1, "linux", "Error: boom"));
+      assert.isFalse(detect(0, "win32"));
+      assert.isFalse(detect(1, "win32"));
+      assert.isFalse(detect(134, "win32"));
+      assert.isFalse(detect(0xc0000409, "linux"));
+      assert.isFalse(detect(undefined, "linux", "", "killed by SIGKILL"));
+    });
+
+    it("strips only node heap-cap options before the entry script", () => {
+      assert.deepEqual(
+        DesktopBackendManager.stripMaxOldSpaceSizeArg(cappedArgs, entryPath),
+        uncappedArgs,
+      );
+      assert.deepEqual(
+        DesktopBackendManager.stripMaxOldSpaceSizeArg(
+          ["--max-old-space-size", "1024", "--require", "/cache.cjs", entryPath],
+          entryPath,
+        ),
+        ["--require", "/cache.cjs", entryPath],
+      );
+      // Script arguments after the entry path are never touched.
+      const scriptArgs = [entryPath, "--max-old-space-size=64", "--bootstrap-fd", "3"];
+      assert.strictEqual(
+        DesktopBackendManager.stripMaxOldSpaceSizeArg(scriptArgs, entryPath),
+        scriptArgs,
+      );
+      // Without the entry path in the arguments (WSL), nothing is stripped.
+      const wslArgs = ["--exec", "env", "--max-old-space-size=64"];
+      assert.strictEqual(
+        DesktopBackendManager.stripMaxOldSpaceSizeArg(wslArgs, entryPath),
+        wslArgs,
+      );
+
+      assert.isTrue(DesktopBackendManager.hasMaxOldSpaceSizeArg(cappedArgs, entryPath));
+      assert.isFalse(DesktopBackendManager.hasMaxOldSpaceSizeArg(uncappedArgs, entryPath));
+      assert.isFalse(DesktopBackendManager.hasMaxOldSpaceSizeArg(scriptArgs, entryPath));
+      assert.isFalse(DesktopBackendManager.hasMaxOldSpaceSizeArg(wslArgs, entryPath));
+    });
+
+    // Only the first spawn runs the given process; restarts stay alive so they can be inspected.
+    const makeSpawnRecorder = (
+      firstProcess: Effect.Effect<ChildProcessSpawner.ChildProcessHandle, never, Scope.Scope>,
+    ) =>
+      Effect.gen(function* () {
+        const spawns = yield* Queue.unbounded<ReadonlyArray<string>>();
+        let count = 0;
+        const spawnerLayer = Layer.succeed(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) =>
+            Effect.gen(function* () {
+              count += 1;
+              if (command._tag === "StandardCommand") {
+                yield* Queue.offer(spawns, command.args.map(String));
+              }
+              return count === 1 ? yield* firstProcess : makeProcess({ exitCode: Effect.never });
+            }),
+          ),
+        );
+        return { spawns, spawnerLayer };
+      });
+
+    it.effect.each([
+      {
+        name: "stderr output",
+        platform: "linux" as const,
+        exitCode: 1,
+        stderr: oomMessage,
+      },
+      {
+        name: "Windows fast-fail status",
+        platform: "win32" as const,
+        exitCode: 0xc0000409,
+        stderr: "",
+      },
+      { name: "POSIX SIGABRT exit status", platform: "linux" as const, exitCode: 134, stderr: "" },
+    ])("restarts without the heap cap after OOM ($name)", ({ platform, exitCode, stderr }) =>
+      Effect.gen(function* () {
+        const { spawns, spawnerLayer } = yield* makeSpawnRecorder(
+          Effect.succeed(
+            makeProcess({
+              stderr: Stream.make(new TextEncoder().encode(stderr)),
+              exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+            }),
+          ),
+        );
+        const instance = yield* makeTestInstance({
+          config: cappedConfig,
+          spawnerLayer,
+          httpClientLayer: layerHttpClient(() => Effect.never),
+        });
+
+        yield* instance.start;
+        assert.deepEqual(yield* Queue.take(spawns), cappedArgs);
+        yield* TestClock.adjust(Duration.seconds(1));
+        assert.deepEqual(yield* Queue.take(spawns).pipe(Effect.timeout("1 second")), uncappedArgs);
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, platform),
+        Effect.provide(TestClock.layer()),
+      ),
+    );
+
+    it.effect("keeps the heap cap after an ordinary crash", () =>
+      Effect.gen(function* () {
+        const { spawns, spawnerLayer } = yield* makeSpawnRecorder(
+          Effect.succeed(
+            makeProcess({
+              stderr: Stream.make(new TextEncoder().encode("Error: boom\n")),
+              exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(1)),
+            }),
+          ),
+        );
+        const instance = yield* makeTestInstance({
+          config: cappedConfig,
+          spawnerLayer,
+          httpClientLayer: layerHttpClient(() => Effect.never),
+        });
+
+        yield* instance.start;
+        assert.deepEqual(yield* Queue.take(spawns), cappedArgs);
+        yield* TestClock.adjust(Duration.seconds(1));
+        assert.deepEqual(yield* Queue.take(spawns).pipe(Effect.timeout("1 second")), cappedArgs);
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, "linux"),
+        Effect.provide(TestClock.layer()),
+      ),
+    );
+
+    it.effect("does not disable the heap cap when the backend is stopped", () =>
+      Effect.gen(function* () {
+        const closed = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
+        const { spawns, spawnerLayer } = yield* makeSpawnRecorder(
+          Effect.gen(function* () {
+            const scope = yield* Scope.Scope;
+            yield* Scope.addFinalizer(
+              scope,
+              Deferred.succeed(closed, ChildProcessSpawner.ExitCode(134)).pipe(Effect.asVoid),
+            );
+            return makeProcess({
+              stderr: Stream.make(new TextEncoder().encode(oomMessage)),
+              exitCode: Deferred.await(closed),
+            });
+          }),
+        );
+        const instance = yield* makeTestInstance({
+          config: cappedConfig,
+          spawnerLayer,
+          httpClientLayer: layerHttpClient(() => Effect.never),
+        });
+
+        yield* instance.start;
+        assert.deepEqual(yield* Queue.take(spawns), cappedArgs);
+        yield* instance.stop();
+        yield* instance.start;
+        assert.deepEqual(yield* Queue.take(spawns).pipe(Effect.timeout("1 second")), cappedArgs);
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, "linux"),
+        Effect.provide(TestClock.layer()),
+      ),
+    );
+  });
 });

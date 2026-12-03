@@ -14,6 +14,8 @@ import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 
 const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
+// Burst readers beyond the first release their memory and WAL read mark after a minute idle.
+const READER_IDLE_TIMEOUT_MS = 60_000;
 
 export class ServerOwnsDatabaseError extends Schema.TaggedError<ServerOwnsDatabaseError>()(
   "ServerOwnsDatabaseError",
@@ -111,6 +113,7 @@ const makeLayerFromPath = <E, R>(makeSetup: (dbPath: string) => Layer.Layer<neve
       NodeSqliteClient.layer({
         filename: dbPath,
         readerWorker: true,
+        readerIdleTimeoutMs: READER_IDLE_TIMEOUT_MS,
         // A slow disk then delays writes instead of freezing every client.
         writerWorker: true,
         spanAttributes: {

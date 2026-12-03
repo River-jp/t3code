@@ -31,6 +31,7 @@ import {
   databaseMigrationProgress,
   isRunningDatabaseMigrations,
 } from "@t3tools/shared/databaseMigrationLog";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
 
 import * as DesktopObservability from "../app/DesktopObservability.ts";
@@ -289,6 +290,8 @@ interface ActiveBackendRun {
   readonly pid: Option.Option<number>;
   readonly exitObserved: boolean;
   readonly stopRequested: boolean;
+  /** Whether this run launched under a V8 old-space cap. */
+  readonly hasHeapCap: boolean;
 }
 
 interface BackendManagerState {
@@ -300,6 +303,8 @@ interface BackendManagerState {
   readonly preflightFailureAttempt: number;
   readonly restartFiber: Option.Option<Fiber.Fiber<void, never>>;
   readonly nextRunId: number;
+  /** Set after a heap-OOM exit so restarts stop re-applying the cap that caused it. */
+  readonly heapCapDisabledForSession: boolean;
 }
 
 const initialState: BackendManagerState = {
@@ -311,6 +316,56 @@ const initialState: BackendManagerState = {
   preflightFailureAttempt: 0,
   restartFiber: Option.none(),
   nextRunId: 1,
+  heapCapDisabledForSession: false,
+};
+
+const MAX_OLD_SPACE_SIZE_FLAG = "--max-old-space-size";
+const V8_HEAP_OOM_OUTPUT = /JavaScript heap out of memory|Reached heap limit/i;
+// Windows reports abort() as a fast-fail or breakpoint status, as unsigned or signed 32-bit values.
+const WINDOWS_ABORT_EXIT_CODES = new Set([0xc0000409, -1073740791, 0x80000003, -2147483645]);
+
+/** Whether a backend exit looks like V8 aborting for lack of heap, not an ordinary crash. */
+export const isV8HeapOomExit = (input: {
+  readonly exitCode: number | undefined;
+  readonly reason: string;
+  readonly outputTail: string;
+  readonly platform: NodeJS.Platform;
+}): boolean => {
+  if (V8_HEAP_OOM_OUTPUT.test(input.outputTail)) return true;
+  if (input.platform === "win32") {
+    return input.exitCode !== undefined && WINDOWS_ABORT_EXIT_CODES.has(input.exitCode);
+  }
+  return input.exitCode === 134 || /\bSIGABRT\b/i.test(input.reason);
+};
+
+// Only node options before the entry script count; later arguments belong to the script.
+const heapCapArgIndexes = (args: ReadonlyArray<string>, entryPath: string) => {
+  const entryIndex = args.indexOf(entryPath);
+  const indexes: Array<{ readonly index: number; readonly length: number }> = [];
+  for (let index = 0; index < entryIndex; index += 1) {
+    const arg = args[index]!;
+    if (arg.startsWith(`${MAX_OLD_SPACE_SIZE_FLAG}=`)) {
+      indexes.push({ index, length: 1 });
+    } else if (arg === MAX_OLD_SPACE_SIZE_FLAG) {
+      indexes.push({ index, length: index + 1 < entryIndex ? 2 : 1 });
+      index += 1;
+    }
+  }
+  return indexes;
+};
+
+export const hasMaxOldSpaceSizeArg = (args: ReadonlyArray<string>, entryPath: string): boolean =>
+  heapCapArgIndexes(args, entryPath).length > 0;
+
+export const stripMaxOldSpaceSizeArg = (
+  args: ReadonlyArray<string>,
+  entryPath: string,
+): ReadonlyArray<string> => {
+  const removed = new Set<number>();
+  for (const { index, length } of heapCapArgIndexes(args, entryPath)) {
+    for (let offset = 0; offset < length; offset += 1) removed.add(index + offset);
+  }
+  return removed.size === 0 ? args : args.filter((_, index) => !removed.has(index));
 };
 
 const activePid = (active: Option.Option<ActiveBackendRun>): Option.Option<number> =>
@@ -741,6 +796,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
   const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
+  const hostPlatform = yield* HostProcess.Platform;
   const state = yield* SubscriptionRef.make(initialState);
   const mutex = yield* Semaphore.make(1);
   const outputTail = yield* Ref.make("");
@@ -896,6 +952,13 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
           return;
         }
 
+        // After a heap-OOM exit, relaunch without the cap for the rest of this session.
+        const heapCapDisabled = (yield* SubscriptionRef.get(state)).heapCapDisabledForSession;
+        const launchArgs = heapCapDisabled
+          ? stripMaxOldSpaceSizeArg(config.value.args, config.value.entryPath)
+          : config.value.args;
+        const hasHeapCap = hasMaxOldSpaceSizeArg(launchArgs, config.value.entryPath);
+
         const runScope = yield* Scope.make("sequential");
         const runId = yield* SubscriptionRef.modify(state, (latest) => [
           latest.nextRunId,
@@ -908,6 +971,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
               pid: Option.none(),
               exitObserved: false,
               stopRequested: false,
+              hasHeapCap,
             } satisfies ActiveBackendRun),
             nextRunId: latest.nextRunId + 1,
           },
@@ -920,55 +984,81 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
           const stateDirOwned = exitCode === SERVER_EXIT_CODE_STATE_DIR_OWNED;
           yield* mutex.withPermits(1)(
             Effect.gen(function* () {
-              const { isCurrentRun, nextState, pid, exitObserved, stopRequested, wasReady } =
-                yield* SubscriptionRef.modify(
-                  state,
-                  (
-                    latest,
-                  ): readonly [
-                    {
-                      readonly isCurrentRun: boolean;
-                      readonly nextState: BackendManagerState;
-                      readonly pid: Option.Option<number>;
-                      readonly exitObserved: boolean;
-                      readonly stopRequested: boolean;
-                      readonly wasReady: boolean;
-                    },
-                    BackendManagerState,
-                  ] => {
-                    const currentRun = Option.getOrUndefined(latest.active);
-                    if (currentRun?.id !== runId) {
-                      return [
-                        {
-                          isCurrentRun: false,
-                          nextState: latest,
-                          pid: Option.none<number>(),
-                          exitObserved: false,
-                          stopRequested: false,
-                          wasReady: false,
-                        },
-                        latest,
-                      ] as const;
-                    }
-
-                    const next = {
-                      ...latest,
-                      active: Option.none<ActiveBackendRun>(),
-                      ready: false,
-                    };
+              const {
+                isCurrentRun,
+                nextState,
+                pid,
+                exitObserved,
+                stopRequested,
+                wasReady,
+                hasHeapCap: runHadHeapCap,
+              } = yield* SubscriptionRef.modify(
+                state,
+                (
+                  latest,
+                ): readonly [
+                  {
+                    readonly isCurrentRun: boolean;
+                    readonly nextState: BackendManagerState;
+                    readonly pid: Option.Option<number>;
+                    readonly exitObserved: boolean;
+                    readonly stopRequested: boolean;
+                    readonly wasReady: boolean;
+                    readonly hasHeapCap: boolean;
+                  },
+                  BackendManagerState,
+                ] => {
+                  const currentRun = Option.getOrUndefined(latest.active);
+                  if (currentRun?.id !== runId) {
                     return [
                       {
-                        isCurrentRun: true,
-                        nextState: next,
-                        pid: currentRun.pid,
-                        exitObserved: currentRun.exitObserved,
-                        stopRequested: currentRun.stopRequested,
-                        wasReady: latest.ready,
+                        isCurrentRun: false,
+                        nextState: latest,
+                        pid: Option.none<number>(),
+                        exitObserved: false,
+                        stopRequested: false,
+                        wasReady: false,
+                        hasHeapCap: false,
                       },
-                      next,
+                      latest,
                     ] as const;
-                  },
-                );
+                  }
+
+                  const next = {
+                    ...latest,
+                    active: Option.none<ActiveBackendRun>(),
+                    ready: false,
+                  };
+                  return [
+                    {
+                      isCurrentRun: true,
+                      nextState: next,
+                      pid: currentRun.pid,
+                      exitObserved: currentRun.exitObserved,
+                      stopRequested: currentRun.stopRequested,
+                      wasReady: latest.ready,
+                      hasHeapCap: currentRun.hasHeapCap,
+                    },
+                    next,
+                  ] as const;
+                },
+              );
+
+              if (isCurrentRun && exitObserved && !stopRequested && runHadHeapCap) {
+                const output = yield* Ref.get(outputTail);
+                if (
+                  isV8HeapOomExit({ exitCode, reason, outputTail: output, platform: hostPlatform })
+                ) {
+                  yield* logInstanceWarning(
+                    "Backend exited with V8 heap OOM under --max-old-space-size; restarting without heap cap",
+                    { reason },
+                  );
+                  yield* SubscriptionRef.update(state, (latest) => ({
+                    ...latest,
+                    heapCapDisabledForSession: true,
+                  }));
+                }
+              }
 
               if (isCurrentRun) {
                 yield* Ref.set(migrationProgress, null);
@@ -1005,6 +1095,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function* (
 
         const program = runBackendProcess({
           ...config.value,
+          args: launchArgs,
           ...(spec.trackProcess === undefined ? {} : { trackProcess: spec.trackProcess }),
           desktopTelemetryStream: desktopTelemetryPublisher.encoded,
           desktopBrowserStream: desktopBrowserHost.events,
