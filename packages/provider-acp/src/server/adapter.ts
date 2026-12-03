@@ -56,6 +56,7 @@ import {
 } from "@t3tools/shared/toolOutput";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
+import * as NodePath from "node:path";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -1170,12 +1171,16 @@ function mcpToolExposureMode(
   return deferMcpTools === true ? "deferred" : undefined;
 }
 
-// A GUI-subsystem executable (packaged Windows desktop) does not hold the console, so PowerShell
-// neither waits for it nor captures its output or exit code; cmd.exe running a batch file does.
-// cmd.exe decodes batch files with the console code page, so paths come from the (UTF-16) environment.
-const ACP_MCP_CALL_LAUNCHER = [
+// A GUI-subsystem executable does not hold the console, so PowerShell would neither wait for it nor
+// capture its exit code; cmd.exe running a batch file does. Flat `goto` flow on purpose: inside `( )`
+// `%errorlevel%` expands before the block runs (masking the exit code) and `%*` can end it early.
+export const ACP_MCP_CALL_LAUNCHER = [
   "@echo off",
   "setlocal EnableExtensions DisableDelayedExpansion",
+  "if not defined T3_ACP_MCP_BRIDGE goto node",
+  '"%T3_ACP_MCP_BRIDGE%" acp-mcp-call %*',
+  "exit /b %errorlevel%",
+  ":node",
   'set "ELECTRON_RUN_AS_NODE=1"',
   "if not defined T3_ACP_MCP_ENTRYPOINT goto packaged",
   '"%T3_ACP_MCP_NODE%" "%T3_ACP_MCP_ENTRYPOINT%" acp-mcp-call %*',
@@ -1184,6 +1189,55 @@ const ACP_MCP_CALL_LAUNCHER = [
   '"%T3_ACP_MCP_NODE%" acp-mcp-call %*',
   "",
 ].join("\r\n");
+
+const DISABLED_BRIDGE_VALUES = new Set(["0", "false", "disabled"]);
+
+/**
+ * The native `t3-acp-mcp-bridge` shipped beside the server/desktop executable, or undefined to keep
+ * the Node bridge. `T3CODE_ACP_MCP_BRIDGE=0` opts out; `T3CODE_ACP_MCP_BRIDGE_PATH` points at a build.
+ */
+export const resolveNativeAcpMcpBridgePath = Effect.fn(
+  "AcpAdapterV2.resolveNativeAcpMcpBridgePath",
+)(function* (input: {
+  readonly command: string;
+  readonly platform: NodeJS.Platform;
+  readonly environment: NodeJS.ProcessEnv;
+}) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const { command, platform, environment } = input;
+  if (DISABLED_BRIDGE_VALUES.has(environment.T3CODE_ACP_MCP_BRIDGE?.trim().toLowerCase() ?? "")) {
+    return undefined;
+  }
+  const pathApi = platform === "win32" ? NodePath.win32 : NodePath.posix;
+  const isUsableFile = (candidate: string) =>
+    fileSystem.stat(candidate).pipe(
+      Effect.map(
+        (info) => info.type === "File" && (platform === "win32" || (info.mode & 0o111) !== 0),
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+  const override = environment.T3CODE_ACP_MCP_BRIDGE_PATH?.trim();
+  if (override && pathApi.isAbsolute(override) && (yield* isUsableFile(override))) {
+    return override;
+  }
+  if (!pathApi.isAbsolute(command)) return undefined;
+  const executableDirectory = pathApi.dirname(command);
+  const binaryName = platform === "win32" ? "t3-acp-mcp-bridge.exe" : "t3-acp-mcp-bridge";
+  const candidates =
+    platform === "darwin"
+      ? [
+          pathApi.resolve(executableDirectory, "..", "Resources", "acp-mcp-bridge", binaryName),
+          pathApi.join(executableDirectory, "acp-mcp-bridge", binaryName),
+        ]
+      : [
+          pathApi.join(executableDirectory, "resources", "acp-mcp-bridge", binaryName),
+          pathApi.join(executableDirectory, "acp-mcp-bridge", binaryName),
+        ];
+  for (const candidate of candidates) {
+    if (yield* isUsableFile(candidate)) return candidate;
+  }
+  return undefined;
+});
 
 const writeAcpMcpCallLauncher = Effect.fn("AcpAdapterV2.writeAcpMcpCallLauncher")(function* (
   stateDir: string,
@@ -1233,12 +1287,13 @@ function acpUserMcpServers(
   );
 }
 
-function acpMcpContext(
+export function acpMcpContext(
   session: McpProviderSession.McpProviderSessionConfig | undefined,
   self: SelfInvocation,
   mcpOverHttp: boolean | undefined,
   deferMcpTools: boolean | "proxy" | undefined,
   callLauncher: string | undefined,
+  nativeBridgePath: string | undefined,
   resolveCommand: (server: string, command: string) => string = (_server, command) => command,
 ): AcpMcpContext {
   if (session === undefined) {
@@ -1246,25 +1301,37 @@ function acpMcpContext(
   }
   const exposure = mcpToolExposureMode(deferMcpTools);
   const bridgeToolExposure = exposure === "deferred-proxy" ? exposure : undefined;
+  // The native bridge speaks plain HTTP only; an https endpoint keeps the Node bridge.
+  const nativeBridge =
+    nativeBridgePath !== undefined && session.endpoint.trim().toLowerCase().startsWith("http://")
+      ? nativeBridgePath
+      : undefined;
+  const bridgeEnvironment = [
+    { name: "T3_ACP_MCP_ENDPOINT", value: session.endpoint },
+    { name: "T3_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
+    ...(bridgeToolExposure === undefined
+      ? []
+      : [{ name: "T3_ACP_MCP_TOOL_EXPOSURE", value: bridgeToolExposure }]),
+  ];
   // Both lists carry them: an agent that takes T3's server over ACP or HTTP
   // gets only that list, so the user's servers would otherwise be lost.
   const userServers = acpUserMcpServers(session.tools?.servers ?? [], resolveCommand);
   // codex-acp 1.2.0 and pi-acp drop injected HTTP servers, so HTTP is opt-in per flavor.
   return {
     servers: [
-      {
-        name: "t3-code",
-        command: self.command,
-        args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
-        env: [
-          { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-          { name: "T3_ACP_MCP_ENDPOINT", value: session.endpoint },
-          { name: "T3_ACP_MCP_AUTHORIZATION", value: session.authorizationHeader },
-          ...(bridgeToolExposure === undefined
-            ? []
-            : [{ name: "T3_ACP_MCP_TOOL_EXPOSURE", value: bridgeToolExposure }]),
-        ],
-      },
+      nativeBridge === undefined
+        ? {
+            name: "t3-code",
+            command: self.command,
+            args: [...selfInvocationArgs(self, ["acp-mcp-bridge"])],
+            env: [{ name: "ELECTRON_RUN_AS_NODE", value: "1" }, ...bridgeEnvironment],
+          }
+        : {
+            name: "t3-code",
+            command: nativeBridge,
+            args: ["acp-mcp-bridge"],
+            env: bridgeEnvironment,
+          },
       ...userServers,
     ],
     acpServers: [{ type: "acp", name: "t3-code", serverId: "t3-code" }, ...userServers],
@@ -1299,6 +1366,7 @@ function acpMcpContext(
       T3_ACP_MCP_NODE: self.command,
       ...(self.entrypoint === undefined ? {} : { T3_ACP_MCP_ENTRYPOINT: self.entrypoint }),
       ...(callLauncher === undefined ? {} : { T3_ACP_MCP_CALL: callLauncher }),
+      ...(nativeBridge === undefined ? {} : { T3_ACP_MCP_BRIDGE: nativeBridge }),
     },
   };
 }
@@ -2578,6 +2646,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
   const resolveExecutable = yield* SpawnExecutableResolution;
   const hostPlatform = yield* HostProcess.Platform;
   const hostEnvironment = yield* HostProcess.Environment;
+  const nativeBridgePath = yield* resolveNativeAcpMcpBridgePath({
+    command: self.command,
+    platform: hostPlatform,
+    environment: hostEnvironment,
+  });
   // Absolute paths for the user's stdio servers; one not found is sent as typed.
   // Each server's own env (a PATH of its own, say) applies to finding its command.
   const resolveCommands = (session: McpProviderSession.McpProviderSessionConfig | undefined) =>
@@ -2601,7 +2674,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
   const readMcpContext = (threadId: ThreadId | null) =>
     threadId === null
       ? Effect.succeed(
-          acpMcpContext(undefined, self, flavor.mcpOverHttp, flavor.deferMcpTools, callLauncher),
+          acpMcpContext(
+            undefined,
+            self,
+            flavor.mcpOverHttp,
+            flavor.deferMcpTools,
+            callLauncher,
+            nativeBridgePath,
+          ),
         )
       : Effect.gen(function* () {
           const session = yield* mcpSessions.read(threadId);
@@ -2612,6 +2692,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             flavor.mcpOverHttp,
             flavor.deferMcpTools,
             callLauncher,
+            nativeBridgePath,
             (server, command) => commands.get(server) ?? command,
           );
         });

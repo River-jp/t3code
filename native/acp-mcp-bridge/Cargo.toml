@@ -1,0 +1,20 @@
+[package]
+name = "t3-acp-mcp-bridge"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "t3-acp-mcp-bridge"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { version = "1.0.150", features = ["preserve_order", "arbitrary_precision"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+# Per-request catch_unwind isolates faults; abort would raise a Windows fast-fail and kill the session.
+panic = "unwind"
+strip = true

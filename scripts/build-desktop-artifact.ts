@@ -159,6 +159,10 @@ export function resourceMonitorExecutableName(platform: typeof BuildPlatform.Typ
   return platform === "win" ? "t3-resource-monitor.exe" : "t3-resource-monitor";
 }
 
+export function acpMcpBridgeExecutableName(platform: typeof BuildPlatform.Type): string {
+  return platform === "win" ? "t3-acp-mcp-bridge.exe" : "t3-acp-mcp-bridge";
+}
+
 const PLATFORM_CONFIG: Record<typeof BuildPlatform.Type, PlatformConfig> = {
   mac: {
     cliFlag: "--mac",
@@ -464,6 +468,20 @@ export class WindowsDesktopBuildPrerequisitesMissingError extends Schema.TaggedE
   }
 }
 
+export class AcpMcpBridgeBuildOutputMissingError extends Schema.TaggedError<AcpMcpBridgeBuildOutputMissingError>()(
+  "AcpMcpBridgeBuildOutputMissingError",
+  {
+    binaryPath: Schema.String,
+    rustTarget: Schema.String,
+    platform: BuildPlatform,
+    arch: BuildArch,
+  },
+) {
+  override get message(): string {
+    return `ACP MCP bridge build for ${this.rustTarget} did not produce ${this.binaryPath}.`;
+  }
+}
+
 export class ResourceMonitorBuildOutputMissingError extends Schema.TaggedError<ResourceMonitorBuildOutputMissingError>()(
   "ResourceMonitorBuildOutputMissingError",
   {
@@ -764,6 +782,7 @@ const WindowsPackagedPayloadValidationReason = Schema.Literals([
   "sidecar-invalid",
   "unpacked-native-missing",
   "resource-monitor-missing",
+  "acp-mcp-bridge-missing",
   "t3-flow-missing",
   "t3-flow-unsigned",
   "wsl-runtime-missing",
@@ -791,6 +810,9 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
     }
     if (this.reason === "resource-monitor-missing") {
       return "Windows packaged payload is missing the resource monitor executable.";
+    }
+    if (this.reason === "acp-mcp-bridge-missing") {
+      return "Windows packaged payload is missing the ACP MCP bridge executable.";
     }
     if (this.reason === "t3-flow-missing") {
       return `Windows packaged payload is missing bundled t3-flow files: ${(this.missingFiles ?? []).join(", ") || "t3-flow"}.`;
@@ -1028,6 +1050,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz.sha256",
   "!apps/desktop/prod-resources/t3-flow",
   "!apps/desktop/prod-resources/t3-flow/**/*",
+  "!apps/desktop/prod-resources/acp-mcp-bridge",
+  "!apps/desktop/prod-resources/acp-mcp-bridge/**/*",
   "!apps/desktop/gnome-extension",
   "!apps/desktop/gnome-extension/**/*",
 ] as const;
@@ -1135,6 +1159,10 @@ export const DESKTOP_EXTRA_RESOURCES = [
   {
     from: "apps/desktop/prod-resources/resource-monitor",
     to: "resource-monitor",
+  },
+  {
+    from: "apps/desktop/prod-resources/acp-mcp-bridge",
+    to: "acp-mcp-bridge",
   },
 ] as const;
 export const LINUX_CAPTURE_EXTRA_RESOURCES = [
@@ -1977,10 +2005,13 @@ export const preflightLinuxDesktopBuild = Effect.fn("preflightLinuxDesktopBuild"
   const reuseResourceMonitor = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR").pipe(
     Config.withDefault(false),
   );
+  const reuseAcpMcpBridge = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE").pipe(
+    Config.withDefault(false),
+  );
   const reuseCaptureHelpers = yield* Config.Boolean(
     "T3CODE_DESKTOP_REUSE_LINUX_CAPTURE_HELPERS",
   ).pipe(Config.withDefault(false));
-  const needsRust = !reuseResourceMonitor || !reuseCaptureHelpers;
+  const needsRust = !reuseResourceMonitor || !reuseAcpMcpBridge || !reuseCaptureHelpers;
   const rustTarget = resolveResourceMonitorRustTargets("linux", arch)[0]!;
 
   const checks = yield* Effect.all(
@@ -2018,16 +2049,20 @@ export const preflightMacDesktopBuild = Effect.fn("preflightMacDesktopBuild")(fu
   const reuseResourceMonitor = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR").pipe(
     Config.withDefault(false),
   );
+  const reuseAcpMcpBridge = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE").pipe(
+    Config.withDefault(false),
+  );
   const checks = yield* Effect.all(
     {
-      rust: reuseResourceMonitor
-        ? Effect.succeed(true)
-        : Effect.all([
-            desktopBuildProbeSucceeds(ChildProcess.make("cargo", ["--version"]), "cargo"),
-            Effect.forEach(rustTargets, rustTargetIsInstalled).pipe(
-              Effect.map((results) => results.every(Boolean)),
-            ),
-          ]).pipe(Effect.map(([cargo, targets]) => cargo && targets)),
+      rust:
+        reuseResourceMonitor && reuseAcpMcpBridge
+          ? Effect.succeed(true)
+          : Effect.all([
+              desktopBuildProbeSucceeds(ChildProcess.make("cargo", ["--version"]), "cargo"),
+              Effect.forEach(rustTargets, rustTargetIsInstalled).pipe(
+                Effect.map((results) => results.every(Boolean)),
+              ),
+            ]).pipe(Effect.map(([cargo, targets]) => cargo && targets)),
       clang: desktopBuildProbeSucceeds(ChildProcess.make("clang", ["--version"]), "clang"),
       make: desktopBuildProbeSucceeds(ChildProcess.make("make", ["--version"]), "make"),
       sips: desktopBuildProbeSucceeds(ChildProcess.make("sips", ["--help"]), "sips"),
@@ -2075,17 +2110,21 @@ export const preflightWindowsDesktopBuild = Effect.fn("preflightWindowsDesktopBu
     const reuseResourceMonitor = yield* Config.Boolean(
       "T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR",
     ).pipe(Config.withDefault(false));
+    const reuseAcpMcpBridge = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE").pipe(
+      Config.withDefault(false),
+    );
+    const reuseRustBuilds = reuseResourceMonitor && reuseAcpMcpBridge;
     const python = yield* resolvePythonForNodeGyp();
     const checks = yield* Effect.all(
       {
-        rust: reuseResourceMonitor
+        rust: reuseRustBuilds
           ? Effect.succeed(true)
           : Effect.all([
               desktopBuildProbeSucceeds(ChildProcess.make("cargo", ["--version"]), "cargo"),
               rustTargetIsInstalled(rustTarget),
             ]).pipe(Effect.map(([cargo, target]) => cargo && target)),
         python: Effect.succeed(python !== undefined),
-        msvc: reuseResourceMonitor
+        msvc: reuseRustBuilds
           ? Effect.succeed(true)
           : desktopBuildProbeSucceeds(
               ChildProcess.make("powershell.exe", [
@@ -2478,6 +2517,89 @@ export const stageResourceMonitor = Effect.fn("stageResourceMonitor")(function* 
       ChildProcess.make("lipo", ["-create", ...builtBinaries, "-output", destinationPath]),
       {
         label: "lipo resource monitor universal binary",
+        verbose: input.verbose,
+      },
+    );
+  }
+
+  if (input.platform !== "win") {
+    yield* fs.chmod(destinationPath, 0o755);
+  }
+});
+
+export const stageAcpMcpBridge = Effect.fn("stageAcpMcpBridge")(function* (input: {
+  readonly repoRoot: string;
+  readonly stageResourcesDir: string;
+  readonly platform: typeof BuildPlatform.Type;
+  readonly arch: typeof BuildArch.Type;
+  readonly verbose: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const manifestPath = path.join(input.repoRoot, "native/acp-mcp-bridge/Cargo.toml");
+  const executableName = acpMcpBridgeExecutableName(input.platform);
+  const rustTargets = resolveResourceMonitorRustTargets(input.platform, input.arch);
+  const reuseAcpMcpBridge = yield* Config.Boolean("T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE").pipe(
+    Config.withDefault(false),
+  );
+  const builtBinaries: string[] = [];
+
+  for (const rustTarget of rustTargets) {
+    if (!reuseAcpMcpBridge) {
+      const spawnCommand = yield* resolveSpawnCommand("cargo", [
+        "build",
+        "--locked",
+        "--release",
+        "--manifest-path",
+        manifestPath,
+        "--target",
+        rustTarget,
+      ]);
+      yield* runCommand(
+        ChildProcess.make(spawnCommand.command, spawnCommand.args, {
+          cwd: input.repoRoot,
+          shell: spawnCommand.shell,
+        }),
+        {
+          label: `cargo build ACP MCP bridge (${rustTarget})`,
+          verbose: input.verbose,
+        },
+      );
+    }
+
+    const binaryPath = path.join(
+      input.repoRoot,
+      "native/acp-mcp-bridge/target",
+      rustTarget,
+      "release",
+      executableName,
+    );
+    if (!(yield* fs.exists(binaryPath))) {
+      return yield* new AcpMcpBridgeBuildOutputMissingError({
+        binaryPath,
+        rustTarget,
+        platform: input.platform,
+        arch: input.arch,
+      });
+    }
+    if (reuseAcpMcpBridge) {
+      yield* Effect.log(`[desktop-artifact] Reusing cached ACP MCP bridge (${rustTarget}).`);
+    }
+    builtBinaries.push(binaryPath);
+  }
+
+  const destinationDirectory = path.join(input.stageResourcesDir, "acp-mcp-bridge");
+  const destinationPath = path.join(destinationDirectory, executableName);
+  yield* fs.remove(destinationDirectory, { recursive: true, force: true }).pipe(Effect.ignore);
+  yield* fs.makeDirectory(destinationDirectory, { recursive: true });
+
+  if (builtBinaries.length === 1) {
+    yield* fs.copyFile(builtBinaries[0]!, destinationPath);
+  } else {
+    yield* runCommand(
+      ChildProcess.make("lipo", ["-create", ...builtBinaries, "-output", destinationPath]),
+      {
+        label: "lipo ACP MCP bridge universal binary",
         verbose: input.verbose,
       },
     );
@@ -4065,6 +4187,19 @@ export const validateWindowsPackagedPayload = Effect.fn(
     });
   }
 
+  const acpMcpBridgePath = path.join(
+    resourcesDir,
+    "acp-mcp-bridge",
+    acpMcpBridgeExecutableName("win"),
+  );
+  if (!(yield* isFile(acpMcpBridgePath))) {
+    return yield* new WindowsPackagedPayloadValidationError({
+      reason: "acp-mcp-bridge-missing",
+      packagedAppDir,
+      missingFiles: ["acp-mcp-bridge/t3-acp-mcp-bridge.exe"],
+    });
+  }
+
   const t3FlowEntryRelative = `${T3_FLOW_RESOURCE_DIR_NAME}/${T3_FLOW_BUNDLE_ENTRY}`;
   const t3FlowJobrunRelative = `${T3_FLOW_RESOURCE_DIR_NAME}/${T3_FLOW_WINDOWS_JOBRUN_RELATIVE_PATH}`;
   const t3FlowEntryPath = path.join(resourcesDir, T3_FLOW_RESOURCE_DIR_NAME, T3_FLOW_BUNDLE_ENTRY);
@@ -4095,6 +4230,7 @@ export const validateWindowsPackagedPayload = Effect.fn(
       input.expectT3FlowBundled === true ? true : yield* isFile(t3FlowJobrunPath);
     const signedTargets = [
       { path: resourceMonitorPath, label: "resource-monitor/t3-resource-monitor.exe" },
+      { path: acpMcpBridgePath, label: "acp-mcp-bridge/t3-acp-mcp-bridge.exe" },
       ...(hasT3FlowJobrunOnDisk ? [{ path: t3FlowJobrunPath, label: t3FlowJobrunRelative }] : []),
     ];
     for (const signedTarget of signedTargets) {
@@ -4522,6 +4658,13 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     yield* fs.copy(distDirs.serverDist, path.join(stageAppDir, "apps/server/dist"));
   }
   yield* stageResourceMonitor({
+    repoRoot,
+    stageResourcesDir,
+    platform: options.platform,
+    arch: options.arch,
+    verbose: options.verbose,
+  });
+  yield* stageAcpMcpBridge({
     repoRoot,
     stageResourcesDir,
     platform: options.platform,

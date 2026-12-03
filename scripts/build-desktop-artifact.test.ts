@@ -30,6 +30,9 @@ import {
   parseWslRuntimeArchiveMembers,
   readWorkspaceConfig,
   createBuildConfig,
+  AcpMcpBridgeBuildOutputMissingError,
+  acpMcpBridgeExecutableName,
+  DESKTOP_EXTRA_RESOURCES,
   DESKTOP_FILE_EXCLUSIONS,
   InvalidMacPasskeyRpDomainError,
   InvalidMacPasskeyPublishableKeyError,
@@ -60,6 +63,7 @@ import {
   WindowsDesktopBuildPrerequisitesMissingError,
   WindowsPackagedPayloadValidationError,
   stageCursorSdkPlatformPackages,
+  stageAcpMcpBridge,
   stageT3FlowBundle,
   T3_FLOW_BUNDLE_ENTRY,
   T3_FLOW_EXTRA_RESOURCES,
@@ -172,6 +176,7 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
   const packagedAppDir = path.join(stageDistDir, "win-unpacked");
   const resourcesDir = path.join(packagedAppDir, "resources");
   yield* fs.makeDirectory(path.join(resourcesDir, "resource-monitor"), { recursive: true });
+  yield* fs.makeDirectory(path.join(resourcesDir, "acp-mcp-bridge"), { recursive: true });
   yield* fs.copyFile(generatedAsarPath, path.join(resourcesDir, WINDOWS_SERVER_ASAR_RESOURCE));
   if (input.copyUnpackedNatives) {
     yield* fs.copy(
@@ -182,6 +187,10 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
   yield* fs.writeFileString(
     path.join(resourcesDir, "resource-monitor/t3-resource-monitor.exe"),
     "monitor",
+  );
+  yield* fs.writeFileString(
+    path.join(resourcesDir, "acp-mcp-bridge/t3-acp-mcp-bridge.exe"),
+    "bridge",
   );
   const appExecutableName = "t3code.exe";
   yield* fs.writeFileString(path.join(packagedAppDir, appExecutableName), "electron");
@@ -936,7 +945,52 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect("does not require MSVC when reusing a prebuilt Windows resource monitor", () =>
+  it.effect(
+    "does not require MSVC when reusing prebuilt Windows resource monitor and ACP MCP bridge",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-windows-preflight-" });
+          const pythonPath = path.join(tempDir, "python.exe");
+          yield* fs.writeFileString(pythonPath, "python");
+          const commands: string[] = [];
+          const spawner = Layer.succeed(
+            ChildProcessSpawner.ChildProcessSpawner,
+            ChildProcessSpawner.make((command) => {
+              const childProcess = command as unknown as { readonly command: string };
+              commands.push(childProcess.command);
+              return Effect.succeed(mockProcess(childProcess.command === "powershell.exe" ? 1 : 0));
+            }),
+          );
+
+          yield* preflightWindowsDesktopBuild({
+            arch: "x64",
+            bundlesWslRuntime: true,
+          }).pipe(
+            Effect.provide(
+              Layer.merge(
+                spawner,
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnv({
+                    env: {
+                      npm_config_python: pythonPath,
+                      T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
+                      T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE: "true",
+                    },
+                  }),
+                ),
+              ),
+            ),
+          );
+
+          assert.notInclude(commands, "powershell.exe");
+        }),
+      ),
+  );
+
+  it.effect("still requires MSVC when only the Windows resource monitor is reused", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -954,7 +1008,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           }),
         );
 
-        yield* preflightWindowsDesktopBuild({
+        const error = yield* preflightWindowsDesktopBuild({
           arch: "x64",
           bundlesWslRuntime: true,
         }).pipe(
@@ -971,9 +1025,12 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
               ),
             ),
           ),
+          Effect.flip,
         );
 
-        assert.notInclude(commands, "powershell.exe");
+        assert.include(commands, "powershell.exe");
+        assert.include(commands, "cargo");
+        assert.deepStrictEqual(error.missing, ["rust", "msvc"]);
       }),
     ),
   );
@@ -1011,7 +1068,10 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
               spawner,
               ConfigProvider.layer(
                 ConfigProvider.fromEnv({
-                  env: { T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true" },
+                  env: {
+                    T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "true",
+                    T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE: "true",
+                  },
                 }),
               ),
             ),
@@ -1433,6 +1493,26 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         assert.equal(resourceMonitorError.reason, "resource-monitor-missing");
         assert.deepStrictEqual(resourceMonitorError.missingFiles, [
           "resource-monitor/t3-resource-monitor.exe",
+        ]);
+
+        yield* fs.remove(resourceMonitorPath, { recursive: true });
+        yield* fs.writeFileString(resourceMonitorPath, "monitor");
+        const acpMcpBridgePath = path.join(
+          fixture.packagedAppDir,
+          "resources/acp-mcp-bridge/t3-acp-mcp-bridge.exe",
+        );
+        yield* fs.remove(acpMcpBridgePath);
+
+        const acpMcpBridgeError = yield* validateWindowsPackagedPayload({
+          stageDistDir: fixture.stageDistDir,
+          appExecutableName: fixture.appExecutableName,
+          targetArch: "x64",
+          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+        }).pipe(Effect.flip);
+        assert.instanceOf(acpMcpBridgeError, WindowsPackagedPayloadValidationError);
+        assert.equal(acpMcpBridgeError.reason, "acp-mcp-bridge-missing");
+        assert.deepStrictEqual(acpMcpBridgeError.missingFiles, [
+          "acp-mcp-bridge/t3-acp-mcp-bridge.exe",
         ]);
       }),
     ),
@@ -1941,6 +2021,67 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       assert.equal(resolved.verbose, false);
       assert.equal(resolved.mockUpdates, false);
     }),
+  );
+
+  it("ships the native ACP MCP bridge as an extra resource outside ASAR", () => {
+    const excluded = (file: string) =>
+      DESKTOP_FILE_EXCLUSIONS.some((glob) => NodePath.matchesGlob(file, glob.slice(1)));
+    assert.isTrue(excluded("apps/desktop/prod-resources/acp-mcp-bridge"));
+    assert.isTrue(excluded("apps/desktop/prod-resources/acp-mcp-bridge/t3-acp-mcp-bridge.exe"));
+    assert.deepStrictEqual(
+      DESKTOP_EXTRA_RESOURCES.filter((resource) => resource.to === "acp-mcp-bridge"),
+      [{ from: "apps/desktop/prod-resources/acp-mcp-bridge", to: "acp-mcp-bridge" }],
+    );
+    assert.equal(acpMcpBridgeExecutableName("win"), "t3-acp-mcp-bridge.exe");
+    assert.equal(acpMcpBridgeExecutableName("mac"), "t3-acp-mcp-bridge");
+    assert.equal(acpMcpBridgeExecutableName("linux"), "t3-acp-mcp-bridge");
+  });
+
+  it.effect("stages a reused ACP MCP bridge binary and reports a missing build output", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-acp-bridge-stage-" });
+        const repoRoot = path.join(root, "t3code");
+        const stageResourcesDir = path.join(root, "stage-resources");
+        const releaseDir = path.join(
+          repoRoot,
+          "native/acp-mcp-bridge/target/x86_64-pc-windows-msvc/release",
+        );
+        const input = {
+          repoRoot,
+          stageResourcesDir,
+          platform: "win" as const,
+          arch: "x64" as const,
+          verbose: false,
+        };
+        const reuse = Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE: "true" } }),
+          ),
+        );
+
+        const missing = yield* stageAcpMcpBridge(input).pipe(reuse, Effect.flip);
+        assert.instanceOf(missing, AcpMcpBridgeBuildOutputMissingError);
+        assert.equal(missing.binaryPath, path.join(releaseDir, "t3-acp-mcp-bridge.exe"));
+
+        yield* fs.makeDirectory(releaseDir, { recursive: true });
+        yield* fs.writeFileString(path.join(releaseDir, "t3-acp-mcp-bridge.exe"), "MZ bridge");
+        const stale = path.join(stageResourcesDir, "acp-mcp-bridge/stale.txt");
+        yield* fs.makeDirectory(path.dirname(stale), { recursive: true });
+        yield* fs.writeFileString(stale, "stale");
+
+        yield* stageAcpMcpBridge(input).pipe(reuse);
+        assert.equal(
+          yield* fs.readFileString(
+            path.join(stageResourcesDir, "acp-mcp-bridge/t3-acp-mcp-bridge.exe"),
+          ),
+          "MZ bridge",
+        );
+        assert.isFalse(yield* fs.exists(stale));
+      }),
+    ),
   );
 
   it("excludes apps/desktop/prod-resources/t3-flow from ASAR packaging", () => {
