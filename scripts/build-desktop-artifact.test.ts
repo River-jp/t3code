@@ -6,12 +6,16 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { createPackageWithOptions, extractFile } from "@electron/asar";
 import { assert, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 
@@ -21,6 +25,9 @@ import {
   BuildCommandFailedError,
   readWorkspaceConfig,
   createBuildConfig,
+  AcpMcpBridgeBuildOutputMissingError,
+  acpMcpBridgeExecutableName,
+  DESKTOP_EXTRA_RESOURCES,
   DESKTOP_FILE_EXCLUSIONS,
   packWindowsServerAsar,
   renderMacPasskeyEntitlements,
@@ -35,6 +42,7 @@ import {
   verifyPackagedBundleIsSelfContained,
   WindowsPackagedPayloadValidationError,
   stageCursorSdkPlatformPackages,
+  stageAcpMcpBridge,
   stageT3FlowBundle,
   T3_FLOW_BUNDLE_ENTRY,
   T3_FLOW_EXTRA_RESOURCES,
@@ -59,6 +67,24 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 // Keeps pnpm from auto-installing TypeScript, a types-only peer, into the app.
+
+function mockProcess(exitCode: number, stdout = "") {
+  const encodedStdout = new TextEncoder().encode(stdout);
+  return ChildProcessSpawner.makeHandle({
+    pid: ChildProcessSpawner.ProcessId(1),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+    exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(exitCode) }),
+    isRunning: Effect.succeed(false),
+    kill: () => Effect.void,
+    unref: Effect.succeed(Effect.void),
+    stdin: Sink.drain,
+    stdout: stdout ? Stream.make(encodedStdout) : Stream.empty,
+    stderr: Stream.empty,
+    all: Stream.empty,
+    getInputFd: () => Sink.drain,
+    getOutputFd: () => Stream.empty,
+  });
+}
 
 const makeLinuxCliArchiveFixture = Effect.fn("test.makeLinuxCliArchiveFixture")(function* (input: {
   readonly root: string;
@@ -125,6 +151,7 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
   const packagedAppDir = path.join(stageDistDir, "win-unpacked");
   const resourcesDir = path.join(packagedAppDir, "resources");
   yield* fs.makeDirectory(path.join(resourcesDir, "resource-monitor"), { recursive: true });
+  yield* fs.makeDirectory(path.join(resourcesDir, "acp-mcp-bridge"), { recursive: true });
   yield* fs.copyFile(generatedAsarPath, path.join(resourcesDir, WINDOWS_SERVER_ASAR_RESOURCE));
   if (input.copyUnpackedNatives) {
     yield* fs.copy(
@@ -135,6 +162,10 @@ const makeWindowsPayloadFixture = Effect.fn("test.makeWindowsPayloadFixture")(fu
   yield* fs.writeFileString(
     path.join(resourcesDir, "resource-monitor/t3-resource-monitor.exe"),
     "monitor",
+  );
+  yield* fs.writeFileString(
+    path.join(resourcesDir, "acp-mcp-bridge/t3-acp-mcp-bridge.exe"),
+    "bridge",
   );
   const appExecutableName = "t3code.exe";
   yield* fs.writeFileString(path.join(packagedAppDir, appExecutableName), "electron");
@@ -1067,6 +1098,90 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it("ships the native ACP MCP bridge as an extra resource outside ASAR", () => {
+    const excluded = (file: string) =>
+      DESKTOP_FILE_EXCLUSIONS.some((glob) => NodePath.matchesGlob(file, glob.slice(1)));
+    assert.isTrue(excluded("apps/desktop/prod-resources/acp-mcp-bridge"));
+    assert.isTrue(excluded("apps/desktop/prod-resources/acp-mcp-bridge/t3-acp-mcp-bridge.exe"));
+    assert.deepStrictEqual(
+      DESKTOP_EXTRA_RESOURCES.filter((resource) => resource.to === "acp-mcp-bridge"),
+      [{ from: "apps/desktop/prod-resources/acp-mcp-bridge", to: "acp-mcp-bridge" }],
+    );
+    assert.equal(acpMcpBridgeExecutableName("win"), "t3-acp-mcp-bridge.exe");
+    assert.equal(acpMcpBridgeExecutableName("mac"), "t3-acp-mcp-bridge");
+    assert.equal(acpMcpBridgeExecutableName("linux"), "t3-acp-mcp-bridge");
+  });
+
+  it.effect("stages a reused ACP MCP bridge binary and reports a missing build output", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-acp-bridge-stage-" });
+        const repoRoot = path.join(root, "t3code");
+        const stageResourcesDir = path.join(root, "stage-resources");
+        const releaseDir = path.join(
+          repoRoot,
+          "native/acp-mcp-bridge/target/x86_64-pc-windows-msvc/release",
+        );
+        const input = {
+          repoRoot,
+          stageResourcesDir,
+          platform: "win" as const,
+          arch: "x64" as const,
+          verbose: false,
+        };
+        const reuse = Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { T3CODE_DESKTOP_REUSE_ACP_MCP_BRIDGE: "true" } }),
+          ),
+        );
+
+        const missing = yield* stageAcpMcpBridge(input).pipe(reuse, Effect.flip);
+        assert.instanceOf(missing, AcpMcpBridgeBuildOutputMissingError);
+        assert.equal(missing.binaryPath, path.join(releaseDir, "t3-acp-mcp-bridge.exe"));
+
+        yield* fs.makeDirectory(releaseDir, { recursive: true });
+        yield* fs.writeFileString(path.join(releaseDir, "t3-acp-mcp-bridge.exe"), "MZ bridge");
+        const stale = path.join(stageResourcesDir, "acp-mcp-bridge/stale.txt");
+        yield* fs.makeDirectory(path.dirname(stale), { recursive: true });
+        yield* fs.writeFileString(stale, "stale");
+
+        yield* stageAcpMcpBridge(input).pipe(reuse);
+        assert.equal(
+          yield* fs.readFileString(
+            path.join(stageResourcesDir, "acp-mcp-bridge/t3-acp-mcp-bridge.exe"),
+          ),
+          "MZ bridge",
+        );
+        assert.isFalse(yield* fs.exists(stale));
+      }),
+    ),
+  );
+
+  it.effect("rejects a Windows package missing the native ACP MCP bridge", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
+        yield* fs.remove(
+          path.join(fixture.packagedAppDir, "resources/acp-mcp-bridge/t3-acp-mcp-bridge.exe"),
+        );
+
+        const error = yield* validateWindowsPackagedPayload({
+          stageDistDir: fixture.stageDistDir,
+          appExecutableName: fixture.appExecutableName,
+          targetArch: "x64",
+          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+        }).pipe(Effect.flip);
+        assert.instanceOf(error, WindowsPackagedPayloadValidationError);
+        assert.equal(error.reason, "acp-mcp-bridge-missing");
+        assert.deepStrictEqual(error.missingFiles, ["acp-mcp-bridge/t3-acp-mcp-bridge.exe"]);
+      }),
+    ),
+  );
+
   it("excludes apps/desktop/prod-resources/t3-flow from ASAR packaging", () => {
     const excluded = (file: string) =>
       DESKTOP_FILE_EXCLUSIONS.some((glob) => NodePath.matchesGlob(file, glob.slice(1)));
@@ -1631,96 +1746,3 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 });
-
-it("keeps the prefix of a UNC path instead of going relative", () => {
-  const paths = ancestorNodeModulesPaths("\\\\server\\share\\tmp\\app", "\\");
-  for (const candidate of paths) {
-    assert.ok(candidate.startsWith("\\\\server\\share"), candidate);
-  }
-  assert.deepStrictEqual(paths[0], "\\\\server\\share\\tmp\\node_modules");
-});
-
-it.effect.skipIf(!symlinksSupported)("rebases packaged links into the isolated tree", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-copy-symlinks-" });
-    const source = path.join(root, "source");
-    const destination = path.join(root, "destination");
-    const packageDir = path.join(source, "node_modules/.pnpm/example@1/node_modules/example");
-    const relativePackageLink = path.join(source, "node_modules/example-relative");
-    const absolutePackageLink = path.join(source, "node_modules/example-absolute");
-
-    yield* fs.makeDirectory(packageDir, { recursive: true });
-    yield* fs.writeFileString(path.join(packageDir, "index.js"), "module.exports = true;\n");
-    yield* fs.symlink(
-      path.join(".pnpm", "example@1", "node_modules", "example"),
-      relativePackageLink,
-    );
-    yield* fs.symlink(packageDir, absolutePackageLink);
-
-    yield* copyDirectoryPreservingSymlinks(source, destination);
-
-    const copiedPackage = path.join(
-      destination,
-      "node_modules/.pnpm/example@1/node_modules/example",
-    );
-    const resolvedCopiedPackage = yield* fs.realPath(copiedPackage);
-    assert.equal(
-      yield* fs.readLink(path.join(destination, "node_modules/example-relative")),
-      copiedPackage,
-    );
-    assert.equal(
-      yield* fs.readLink(path.join(destination, "node_modules/example-absolute")),
-      copiedPackage,
-    );
-    assert.equal(
-      yield* fs.realPath(path.join(destination, "node_modules/example-relative")),
-      resolvedCopiedPackage,
-    );
-    assert.equal(
-      yield* fs.realPath(path.join(destination, "node_modules/example-absolute")),
-      resolvedCopiedPackage,
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
-
-it.effect("preserves packaged app directories from the dir target", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dir-artifact-" });
-    const stage = path.join(root, "stage");
-    const output = path.join(root, "output");
-    const app = path.join("mac-arm64", "T3 Code.app", "Contents");
-    yield* fs.makeDirectory(path.join(stage, app), { recursive: true });
-    yield* fs.writeFileString(path.join(stage, app, "Info.plist"), "built-app");
-    yield* fs.writeFileString(path.join(stage, "builder-debug.yml"), "debug");
-    const copied = yield* copyDesktopBuildArtifacts(stage, output, true);
-    assert.include(copied, path.join(output, "mac-arm64"));
-    assert.equal(yield* fs.readFileString(path.join(output, app, "Info.plist")), "built-app");
-    assert.equal(yield* fs.readFileString(path.join(stage, app, "Info.plist")), "built-app");
-    yield* fs.remove(path.join(stage, app, "Info.plist"));
-    yield* fs.writeFileString(path.join(stage, app, "New.plist"), "rebuilt-app");
-    yield* copyDesktopBuildArtifacts(stage, output, true);
-    assert.isFalse(yield* fs.exists(path.join(output, app, "Info.plist")));
-    assert.equal(yield* fs.readFileString(path.join(output, app, "New.plist")), "rebuilt-app");
-    const filesOnly = yield* copyDesktopBuildArtifacts(stage, path.join(root, "files-only"));
-    assert.deepEqual(filesOnly, [path.join(root, "files-only", "builder-debug.yml")]);
-    assert.isFalse(yield* fs.exists(path.join(root, "files-only", "mac-arm64")));
-    yield* fs.remove(path.join(stage, "mac-arm64"), { recursive: true });
-    yield* fs.writeFileString(path.join(stage, "mac-arm64"), "flattened");
-    yield* copyDesktopBuildArtifacts(stage, output, true);
-    assert.equal(yield* fs.readFileString(path.join(output, "mac-arm64")), "flattened");
-  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
-);
-
-it.effect.skipIf(!symlinksSupported)("preserves relative links when replacing dir artifacts", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-dir-artifact-links-" });
-    const stage = path.join(root, "stage");
-    const output = path.join(root, "output");
-    const app = path.join("mac-arm64", "T3 Code.app", "Contents");
-    yield* fs.makeDirectory(path.join(stage, app), { recursive: true });

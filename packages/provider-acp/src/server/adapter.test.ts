@@ -35,6 +35,7 @@ describe("acpMcpContext", () => {
       true,
       undefined,
       undefined,
+      undefined,
     );
     const bridged = context.servers.find((server) => server.name === "notes");
     expect(bridged).toMatchObject({
