@@ -39175,5 +39175,284 @@
     },
     " starten"
   ],
-  "f6c518449a48ca68": "Lauf starten"
+  "f6c518449a48ca68": "Lauf starten",
+  "ce09e2583bff9e36": [
+    "Flows (",
+    [
+      "count"
+    ],
+    " ausstehend)"
+  ],
+  "554ec22894c2945f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Genehmigung"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Genehmigungen"
+        ]
+      }
+    ]
+  ],
+  "0be0af266c6e7f91": [
+    "Neuer Versuch in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "cfcc9616185a52fe": [
+    "Entscheidung ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " anwenden?"
+  ],
+  "776a2813993286e1": [
+    "Lauf ",
+    [
+      "runId"
+    ],
+    " untersuchen"
+  ],
+  "46bb2efa5591887b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Cooldown zurückgesetzt"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Cooldowns zurückgesetzt"
+        ]
+      }
+    ]
+  ],
+  "edfa27287e6eb4fe": [
+    "Cooldown für ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " /",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    },
+    " zurücksetzen?"
+  ],
+  "2b6798490abd68ee": [
+    "Die gesamte Diff-Größe beträgt ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " Bytes; es wird ein gekürzter Patch angezeigt."
+  ],
+  "b66ecd2fa3e78c24": [
+    "Versuch #",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "16ed94af52680022": [
+    "Die vollständige Artefaktgröße beträgt ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " Bytes."
+  ],
+  "3b57f6ebde076836": [
+    "Eingabe ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " (im Cache ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ") / Ausgabe ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "c996a7275a1bbdfc": [
+    "Knoten ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " abbrechen und alle laufenden Versuche stoppen?"
+  ],
+  "eb3738752f2f2ea2": [
+    "Knoten ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " erneut öffnen? Nachgelagerte akzeptierte Knoten können veralten."
+  ],
+  "268c8777b2800f0a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " ausstehende Genehmigung"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " ausstehende Genehmigungen"
+        ]
+      }
+    ]
+  ],
+  "21452934ec911773": [
+    "Alle laufenden Versuche für ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " stoppen und diesen Lauf als abgebrochen markieren?"
+  ],
+  "9c24dcc59cee8d76": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Ereignis"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Ereignisse"
+        ]
+      }
+    ]
+  ],
+  "74a09ee27105b7c2": [
+    "Stream neu synchronisiert (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")"
+  ],
+  "441024b8f4552636": [
+    "Es werden die letzten ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " gepufferten Ereignisse angezeigt."
+  ],
+  "a65a46e7aba0ff7a": [
+    "Patch gekürzt (insgesamt ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " Bytes)."
+  ],
+  "c0a240668c94061f": [
+    "Gewinner ausgewählt: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0f0c32d3f2ae7cfc": [
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " als Gewinner-Implementierung für diesen Selektor auswählen?"
+  ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Knoten"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Knoten"
+        ]
+      }
+    ]
+  ],
+  "c881c18cc4d606c4": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " starten"
+  ]
 }

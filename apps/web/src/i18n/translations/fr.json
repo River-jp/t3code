@@ -39010,5 +39010,284 @@
       "v": "v"
     }
   ],
-  "f6c518449a48ca68": "Démarrer l'exécution"
+  "f6c518449a48ca68": "Démarrer l'exécution",
+  "ce09e2583bff9e36": [
+    "Flux (",
+    [
+      "count"
+    ],
+    " en attente)"
+  ],
+  "554ec22894c2945f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " approbation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " approbations"
+        ]
+      }
+    ]
+  ],
+  "0be0af266c6e7f91": [
+    "Nouvelle tentative dans ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "cfcc9616185a52fe": [
+    "Appliquer la décision ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ?"
+  ],
+  "776a2813993286e1": [
+    "Inspecter l'exécution ",
+    [
+      "runId"
+    ]
+  ],
+  "46bb2efa5591887b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " période d'attente effacée"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " périodes d'attente effacées"
+        ]
+      }
+    ]
+  ],
+  "edfa27287e6eb4fe": [
+    "Effacer la période d'attente pour ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " /",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    },
+    " ?"
+  ],
+  "2b6798490abd68ee": [
+    "La taille totale du diff est de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " octets ; affichage d'un patch tronqué."
+  ],
+  "b66ecd2fa3e78c24": [
+    "tentative n° ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "16ed94af52680022": [
+    "La taille complète de l'artefact est de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " octets."
+  ],
+  "3b57f6ebde076836": [
+    "entrée ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " (en cache ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ") / sortie ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "c996a7275a1bbdfc": [
+    "Annuler le nœud ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " et arrêter toutes les tentatives en cours ?"
+  ],
+  "eb3738752f2f2ea2": [
+    "Rouvrir le nœud ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ? Les nœuds acceptés en aval risquent de devenir obsolètes."
+  ],
+  "268c8777b2800f0a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " approbation en attente"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " approbations en attente"
+        ]
+      }
+    ]
+  ],
+  "21452934ec911773": [
+    "Arrêter toutes les tentatives en cours pour ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " et marquer cette exécution comme annulée ?"
+  ],
+  "9c24dcc59cee8d76": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " événement"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " événements"
+        ]
+      }
+    ]
+  ],
+  "74a09ee27105b7c2": [
+    "Flux resynchronisé (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")"
+  ],
+  "441024b8f4552636": [
+    "Affichage des ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " derniers événements mis en mémoire tampon."
+  ],
+  "a65a46e7aba0ff7a": [
+    "Patch tronqué (total : ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " octets)."
+  ],
+  "c0a240668c94061f": [
+    "Gagnant sélectionné : ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0f0c32d3f2ae7cfc": [
+    "Sélectionner ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " comme implémentation gagnante pour ce sélecteur ?"
+  ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " nœud"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " nœuds"
+        ]
+      }
+    ]
+  ],
+  "c881c18cc4d606c4": [
+    "Démarrer ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ]
 }

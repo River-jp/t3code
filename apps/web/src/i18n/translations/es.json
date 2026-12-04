@@ -39227,5 +39227,286 @@
       "v": "v"
     }
   ],
-  "f6c518449a48ca68": "Iniciar ejecución"
+  "f6c518449a48ca68": "Iniciar ejecución",
+  "ce09e2583bff9e36": [
+    "Flujos (",
+    [
+      "count"
+    ],
+    " pendientes)"
+  ],
+  "554ec22894c2945f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " aprobación"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " aprobaciones"
+        ]
+      }
+    ]
+  ],
+  "0be0af266c6e7f91": [
+    "Reintentando en ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "cfcc9616185a52fe": [
+    "¿Aplicar la decisión ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "?"
+  ],
+  "776a2813993286e1": [
+    "Inspeccionar la ejecución ",
+    [
+      "runId"
+    ]
+  ],
+  "46bb2efa5591887b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Se restableció ",
+          [
+            "count"
+          ],
+          " periodo de espera"
+        ],
+        "other": [
+          "Se restablecieron ",
+          [
+            "count"
+          ],
+          " periodos de espera"
+        ]
+      }
+    ]
+  ],
+  "edfa27287e6eb4fe": [
+    "¿Borrar el periodo de espera de ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " /",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    },
+    "?"
+  ],
+  "2b6798490abd68ee": [
+    "El tamaño total del diff es de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " bytes; se muestra un parche truncado."
+  ],
+  "b66ecd2fa3e78c24": [
+    "intento #",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "16ed94af52680022": [
+    "El tamaño completo del artefacto es de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " bytes."
+  ],
+  "3b57f6ebde076836": [
+    "entrada ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " (en caché ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ") / salida ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "c996a7275a1bbdfc": [
+    "¿Cancelar el nodo ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " y detener los intentos en ejecución?"
+  ],
+  "eb3738752f2f2ea2": [
+    "¿Reabrir el nodo ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "? Los nodos aceptados posteriores podrían quedar obsoletos."
+  ],
+  "268c8777b2800f0a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " aprobación pendiente"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " aprobaciones pendientes"
+        ]
+      }
+    ]
+  ],
+  "21452934ec911773": [
+    "¿Detener todos los intentos en ejecución de ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " y marcar esta ejecución como cancelada?"
+  ],
+  "9c24dcc59cee8d76": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " evento"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " eventos"
+        ]
+      }
+    ]
+  ],
+  "74a09ee27105b7c2": [
+    "Transmisión resincronizada (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")"
+  ],
+  "441024b8f4552636": [
+    "Mostrando los últimos ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " eventos en búfer."
+  ],
+  "a65a46e7aba0ff7a": [
+    "Parche truncado (total: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " bytes)."
+  ],
+  "c0a240668c94061f": [
+    "Ganador seleccionado: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0f0c32d3f2ae7cfc": [
+    "¿Seleccionar ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " como la implementación ganadora de este selector?"
+  ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " nodo"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " nodos"
+        ]
+      }
+    ]
+  ],
+  "c881c18cc4d606c4": [
+    "Iniciar ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ]
 }

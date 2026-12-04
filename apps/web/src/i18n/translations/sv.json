@@ -39134,5 +39134,284 @@
       "v": "v"
     }
   ],
-  "f6c518449a48ca68": "Starta körning"
+  "f6c518449a48ca68": "Starta körning",
+  "ce09e2583bff9e36": [
+    "Flöden (",
+    [
+      "count"
+    ],
+    " väntande)"
+  ],
+  "554ec22894c2945f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " godkännande"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " godkännanden"
+        ]
+      }
+    ]
+  ],
+  "0be0af266c6e7f91": [
+    "Försöker igen om ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "cfcc9616185a52fe": [
+    "Tillämpa beslutet ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "?"
+  ],
+  "776a2813993286e1": [
+    "Granska körning ",
+    [
+      "runId"
+    ]
+  ],
+  "46bb2efa5591887b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " väntetid rensad"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " väntetider rensade"
+        ]
+      }
+    ]
+  ],
+  "edfa27287e6eb4fe": [
+    "Rensa väntetiden för ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " /",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    },
+    "?"
+  ],
+  "2b6798490abd68ee": [
+    "Total diff-storlek är ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " byte; visar avkortad patch."
+  ],
+  "b66ecd2fa3e78c24": [
+    "försök #",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "16ed94af52680022": [
+    "Full artefaktstorlek är ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " byte."
+  ],
+  "3b57f6ebde076836": [
+    "in ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " (cachade ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ") / ut ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "c996a7275a1bbdfc": [
+    "Avbryt noden ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " och stoppa alla pågående försök?"
+  ],
+  "eb3738752f2f2ea2": [
+    "Öppna noden ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " igen? Godkända noder längre ned i flödet kan bli inaktuella."
+  ],
+  "268c8777b2800f0a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " väntande godkännande"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " väntande godkännanden"
+        ]
+      }
+    ]
+  ],
+  "21452934ec911773": [
+    "Stoppa alla pågående försök för ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " och markera den här körningen som avbruten?"
+  ],
+  "9c24dcc59cee8d76": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " händelse"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " händelser"
+        ]
+      }
+    ]
+  ],
+  "74a09ee27105b7c2": [
+    "Strömmen omsynkroniserades (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")"
+  ],
+  "441024b8f4552636": [
+    "Visar de senaste ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " buffrade händelserna."
+  ],
+  "a65a46e7aba0ff7a": [
+    "Patchen trunkerad (totalt ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " byte)."
+  ],
+  "c0a240668c94061f": [
+    "Vald vinnare: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0f0c32d3f2ae7cfc": [
+    "Välj ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " som vinnande implementation för den här väljaren?"
+  ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " nod"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " noder"
+        ]
+      }
+    ]
+  ],
+  "c881c18cc4d606c4": [
+    "Starta ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ]
 }

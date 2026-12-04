@@ -39171,5 +39171,284 @@
       "v": "v"
     }
   ],
-  "f6c518449a48ca68": "Iniciar execução"
+  "f6c518449a48ca68": "Iniciar execução",
+  "ce09e2583bff9e36": [
+    "Fluxos (",
+    [
+      "count"
+    ],
+    " pendentes)"
+  ],
+  "554ec22894c2945f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " aprovação"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " aprovações"
+        ]
+      }
+    ]
+  ],
+  "0be0af266c6e7f91": [
+    "Tentando novamente em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "cfcc9616185a52fe": [
+    "Aplicar a decisão ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "?"
+  ],
+  "776a2813993286e1": [
+    "Inspecionar a execução ",
+    [
+      "runId"
+    ]
+  ],
+  "46bb2efa5591887b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " período de espera limpo"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " períodos de espera limpos"
+        ]
+      }
+    ]
+  ],
+  "edfa27287e6eb4fe": [
+    "Limpar o período de espera de ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " /",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    },
+    "?"
+  ],
+  "2b6798490abd68ee": [
+    "O tamanho total do diff é de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " bytes; exibindo patch truncado."
+  ],
+  "b66ecd2fa3e78c24": [
+    "tentativa #",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "16ed94af52680022": [
+    "O tamanho completo do artefato é de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " bytes."
+  ],
+  "3b57f6ebde076836": [
+    "entrada ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " (em cache ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    ") / saída ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "c996a7275a1bbdfc": [
+    "Cancelar o nó ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " e interromper as tentativas em execução?"
+  ],
+  "eb3738752f2f2ea2": [
+    "Reabrir o nó ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    "? Os nós aceitos a jusante podem ficar desatualizados."
+  ],
+  "268c8777b2800f0a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " aprovação pendente"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " aprovações pendentes"
+        ]
+      }
+    ]
+  ],
+  "21452934ec911773": [
+    "Interromper todas as tentativas em execução de ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " e marcar esta execução como cancelada?"
+  ],
+  "9c24dcc59cee8d76": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " evento"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " eventos"
+        ]
+      }
+    ]
+  ],
+  "74a09ee27105b7c2": [
+    "Stream ressincronizado (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")"
+  ],
+  "441024b8f4552636": [
+    "Mostrando os últimos ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " eventos em buffer."
+  ],
+  "a65a46e7aba0ff7a": [
+    "Patch truncado (total de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " bytes)."
+  ],
+  "c0a240668c94061f": [
+    "Vencedor selecionado: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "0f0c32d3f2ae7cfc": [
+    "Selecionar ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " como a implementação vencedora deste seletor?"
+  ],
+  "7654da33080fb43f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " nó"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " nós"
+        ]
+      }
+    ]
+  ],
+  "c881c18cc4d606c4": [
+    "Iniciar ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ]
 }
