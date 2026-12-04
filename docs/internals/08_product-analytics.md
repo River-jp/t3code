@@ -1,5 +1,8 @@
 # Product analytics
 
+> **River-jp fork:** product analytics, telemetry ids, and relay tracing are removed in this fork
+> (zero-telemetry policy). This page describes the upstream design for reference only.
+
 The server owns analytics delivery, opt-out, and identity for every connected client. Clients never
 load an analytics browser SDK, and visiting hosted web without an authenticated connection does not
 count as product use.
@@ -14,9 +17,9 @@ count as product use.
   in to those to be identified by T3 Code.
 - **Resolve owners at query time.** `install.owner_observed` links installs to owners (Connect
   account, client device). Two Connect accounts are never merged as one person.
-- **Hash everywhere with [one helper](../../packages/shared/src/telemetryId.ts).** Clients and
-  servers hash with the same SHA-256 helper so IDs correlate; the server accepts only hashes from
-  clients.
+- **Hash everywhere with one helper.** Upstream clients and servers hash with the same SHA-256
+  helper (`packages/shared/src/telemetryId.ts`, removed in this fork) so IDs correlate; the server
+  accepts only hashes from clients.
 
 ## Attribution boundaries
 
