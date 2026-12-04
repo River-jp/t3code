@@ -895,8 +895,8 @@
   "4e5476e3ca5fb3ab": ["새 스레드 · ", ["environment"]],
   "02158996aa76f7f1": "검색하는 중…",
   "df1e5baf4cfc5d73": "메시지를 검색할 수 없습니다",
-  "12f9d264060c664a": "In messages",
-  "97d101d919c70e1e": "Searching messages…",
+  "12f9d264060c664a": "메시지 내",
+  "97d101d919c70e1e": "메시지를 검색하는 중…",
   "6e8122bde65de7f1": "명령, 프로젝트, 스레드 검색…",
   "80cd3498537b75c5": "Command palette",
   "a480b18658a30b68": "링크 열기",
@@ -2122,9 +2122,9 @@
   "811c1bfb99017709": "모든 환경의 캐시를 지우려면 다시 탭하세요",
   "e6a12b29a5c2e085": "패키지 검색",
   "d284f7d1d22fd454": "This app's direct dependencies, bundled native libraries, and fonts. Select any package to read its license notice.",
-  "79c64e09a4ca4087": "No licenses match that search.",
-  "d9eefb80ec6ca9b2": "This license notice is unavailable.",
-  "4fa0e35cea153c02": "Project source",
+  "79c64e09a4ca4087": "검색과 일치하는 라이선스가 없습니다.",
+  "d9eefb80ec6ca9b2": "이 라이선스 고지를 사용할 수 없습니다.",
+  "4fa0e35cea153c02": "프로젝트 소스",
   "e2b627ac127b8f23": ["서버가 상태 ", ["status"], "을(를) 반환했습니다."],
   "f1717c61ed32a017": "페이지를 불러올 수 없습니다.",
   "c6b699978e3dfc11": "법적 문서를 불러올 수 없습니다",
@@ -2137,7 +2137,7 @@
   ],
   "ae81653f020635c8": "연결 트레이스 보내기",
   "16f7045d6e848fd9": "시작 시 충돌",
-  "f10fcce752292110": "Reading crash log…",
+  "f10fcce752292110": "충돌 로그 읽는 중…",
   "02a6498aa557646c": "시작 시 충돌 없음",
   "551565c1486bab13": "지난 7일 동안 실행 중에 앱이 중단된 적이 없습니다.",
   "21909c9df33e218b": "작업",
@@ -2197,7 +2197,7 @@
   "f9881573052f2f43": "별도의 작성 버튼이 있는 플로팅 탐색입니다.",
   "ca84d713416648b5": "표준 Android 탐색 모음 및 사이드 레일입니다.",
   "9ef3a733ac26bb62": "채팅의 도구 호출",
-  "f81a46ae2bdf1781": "Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.",
+  "f81a46ae2bdf1781": "에이전트가 실행하는 명령, 편집, 검색을 숨깁니다. 성공한 항목 숨기기는 실패를 남겨 둡니다. Zen은 최종 답변만 표시합니다. 승인, 질문, 오류는 항상 표시됩니다.",
   "55aec29d7cfee3b8": "텍스트",
   "f4ae9e9654a0e0dc": "텍스트 크기",
   "0fd6203341cdd1b0": [["size"], "pt"],
@@ -2456,7 +2456,7 @@
   "dc07aa37cbf0c321": "프로젝트 그룹화",
   "8350874538c8d96b": "설정 → 프로젝트에서 사용됩니다.",
   "6274c9c302ffafc6": "사이드바",
-  "b7b0662e634f2b0f": "Fold working and monitoring threads into a Working section. They return to the top of the list when they need you. While this is on, active threads are ordered by time and cannot be moved.",
+  "b7b0662e634f2b0f": "작업 중이거나 모니터링 중인 스레드를 작업 중 섹션으로 접어 둡니다. 응답이 필요해지면 목록 맨 위로 다시 올라옵니다. 켜져 있는 동안 활성 스레드는 시간순으로 정렬되며 이동할 수 없습니다.",
   "557a6e22489fb58d": "작업 중 섹션",
   "bd96d1be6b0a3e4e": "새 스레드",
   "9b342b6e545956b2": "마지막 프로젝트 사용",
@@ -2540,7 +2540,7 @@
   "d2c60c72dce56502": "로그인",
   "e0aa6fd386bfdbbc": "실행할 때마다 새 스레드",
   "8ff45796457632f4": ["스레드 ", ["id"]],
-  "5d6900d755d9f5f0": "Open a scheduled task form first.",
+  "5d6900d755d9f5f0": "먼저 예약된 작업 양식을 여세요.",
   "d29e9f753448b92b": "기준 브랜치를 가져온 후 해당 원격에서 워크트리를 시작합니다.",
   "1d682d16a7fd7437": "이 프로젝트는 더 이상 사용할 수 없습니다.",
   "715e17fded39a77a": "No branches found",
@@ -2593,7 +2593,7 @@
   "73c678900f43eb97": "실행이 하나의 스레드를 공유하며, 매번 이전 실행의 컨텍스트 없이 새 세션으로 진행됩니다. 첫 실행에서 스레드를 시작합니다. 스레드를 삭제하면 이 작업도 삭제됩니다.",
   "5e40373706a2f8cd": "실행이 하나의 스레드를 공유하며, 매번 이전 실행의 컨텍스트 없이 새 세션으로 진행됩니다. 스레드를 삭제하면 이 작업도 삭제됩니다.",
   "fddf6f29e93f6aaa": "이 연결에서는 예약된 작업을 볼 수 있지만 변경할 수는 없습니다.",
-  "dd1bbc8d91f28cf0": "This environment is disconnected. Reconnect before saving.",
+  "dd1bbc8d91f28cf0": "이 환경의 연결이 끊어졌습니다. 저장하기 전에 다시 연결하세요.",
   "54a91ff60df73f67": "실행 위치",
   "d4edf5fdae30568c": "작업",
   "1381f649a54865d2": "이름",
@@ -2710,7 +2710,7 @@
   ],
   "b61b6fd318d4cd4c": "접두사 없음",
   "ac0bb99e78eb6a77": "Save prefix",
-  "6694fc0d5c150db5": "Append instructions to the naming prompt.",
+  "6694fc0d5c150db5": "이름 지정 프롬프트에 지침을 추가합니다.",
   "b8a24f3edd6bceda": "혼합. 선택한 모든 대상에 대한 지침을 입력하세요.",
   "44ee1be42114cad0": [["prefix"], " 다음에 이슈 ID와 짧은 설명을 사용하세요."],
   "4852645639b5285a": "Save instructions",
@@ -2744,9 +2744,9 @@
   "c3f360650bc87130": "자동 정리",
   "b30df6c651944a20": "병합된 스레드 자동 정리",
   "2cbe9321e5d8acd4": "비활성 스레드 자동 정리",
-  "0aa9a814847ee5cd": "Inactive days",
+  "0aa9a814847ee5cd": "비활성 일수",
   "330452831840724c": "여러 환경에 걸쳐",
-  "3a974b8cdd5bd597": "Auto-settle defaults differ",
+  "3a974b8cdd5bd597": "자동 정리 기본값이 서로 다릅니다",
   "5c596848e31e0797": "자동 정리 기본값 적용",
   "e2c145d54ad3df58": "병합 시 에이전트 크레딧 제거",
   "a3fb8ed4e97fd182": "지원하는 호스트에서 병합 및 스쿼시 메시지에 포함된 에이전트 크레딧을 제거하고 사람 공동 작성자는 유지합니다. 자동 병합에도 적용됩니다. 병합 큐, 스택 병합, 기존 커밋은 제외됩니다.",
@@ -3012,8 +3012,8 @@
   "531e92cd18322177": "등록 해제 중…",
   "ccea560ea29dcb76": "등록된 서버",
   "42ab8bd084473b95": "이 기기의 연결은 설정에서 관리합니다.",
-  "a7a73f7a39f6790a": "One line",
-  "68a4c492229c25be": "Wrap to two lines",
+  "a7a73f7a39f6790a": "한 줄",
+  "68a4c492229c25be": "두 줄로 줄바꿈",
   "410063bc7b926619": "아이콘과 이름",
   "195f45e34fcbb18e": "아이콘만",
   "b647f53a6b1b9128": "Icon",
@@ -3028,18 +3028,18 @@
   "fd3cae74f96bbb15": "Move right",
   "5494c0c76b288c83": ["Move to ", ["line"]],
   "a5c5e9a93731c110": "Remove spacer",
-  "6f46d1e4a4a928c3": "Hide",
+  "6f46d1e4a4a928c3": "숨기기",
   "a13bc493a12e15a3": "미리보기",
   "5ad5aa4104cfe16f": "여러 환경",
   "0d53796ea75b937d": "환경 1개",
-  "c68cec0232ee1b47": "Layout",
+  "c68cec0232ee1b47": "레이아웃",
   "3148c58704cd8838": "Tap any item to move it between lines, reorder it, or change its style.",
   "847b42ce4976b73a": "No hidden items",
   "041fe556d6c3aed9": "Empty",
   "fd31bcfde2acb452": "간격 추가",
   "3d34e58fcc4397f3": "행 높이",
   "51b6768e2444e508": "스레드마다 맞춤",
-  "52d8225fa570dd7e": "Same height",
+  "52d8225fa570dd7e": "같은 높이",
   "1ae0f59f32d82ff4": "기본값으로 재설정",
   "808b3a9d2407bcf3": "유선",
   "d9c969ed5c516772": "기타 유선",
@@ -3118,7 +3118,7 @@
     "이(가) 없습니다. 다른 모델을 선택할 때까지 받아쓰기가 꺼집니다."
   ],
   "3dd684fce2f7fd48": "받아쓰기 모델 검색",
-  "03d9a1d805e28e75": "No transcription model matches.",
+  "03d9a1d805e28e75": "일치하는 받아쓰기 모델이 없습니다.",
   "7a656abfe379ae42": [
     [
       "count",
@@ -9813,7 +9813,7 @@
   "398d542a78877bd4": "인용문에 댓글 달기",
   "cf063d4a1ffd5c6e": "댓글 때문에 메시지가 너무 길어져 보낼 수 없습니다. 댓글을 줄여야 저장하고 닫을 수 있습니다.",
   "359a378d204fef31": "Dev",
-  "5d4dcc8a1fbee6bf": "Preview",
+  "5d4dcc8a1fbee6bf": "미리보기",
   "72204cfcf2944f48": "실행 중인 코딩 환경을 위한 모바일 제어 화면",
   "4dff75c6cde64b6e": "T3 Code, 스레드",
   "fef8fba3d31d6e90": [["name"], " 다시 업로드"],
@@ -12770,16 +12770,36 @@
   "e94e473de6830d10": "그룹",
   "a65290b28738cfdc": "그룹을 업데이트할 수 없음",
   "fd27cb192580730f": [
-    ["count", "plural", { "other": ["스레드 ", ["count"], "개를 업데이트할 수 없음"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["스레드 ", ["count"], "개를 업데이트할 수 없음"]
+      }
+    ]
   ],
   "c2cb29128044e0d2": "새 그룹",
   "2cec26b48868bb17": "만들기",
   "24f4b84c739c460f": [["name"], " 그룹을 해제할까요?"],
   "3399ff8d8652ca56": "스레드는 현재 목록에 그대로 남습니다.",
   "4ae50f4e814f3569": "머신의 관련된 스레드를 다른 프로젝트와 머신의 스레드와 함께 스레드 목록에서 묶습니다. 해당 머신의 에이전트가 그룹을 읽고 변경할 수 있습니다. 머신마다 켜세요. 스레드를 길게 눌러 그룹에 추가하고, 그룹 제목을 길게 눌러 이름을 바꾸거나 그룹을 해제하세요.",
-  "47cd1f3aafc890ef": [["count", "plural", { "other": ["스레드 ", ["shown"], "개"] }]],
+  "47cd1f3aafc890ef": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["스레드 ", ["shown"], "개"]
+      }
+    ]
+  ],
   "079c938b15263152": [
-    ["count", "plural", { "other": ["풀 리퀘스트가 있는 스레드 ", ["shown"], "개"] }]
+    [
+      "count",
+      "plural",
+      {
+        "other": ["풀 리퀘스트가 있는 스레드 ", ["shown"], "개"]
+      }
+    ]
   ],
   "3e9a8eef15d24479": "그룹의 스레드를 표시합니다.",
   "5de57696f3ecc2e5": "그룹의 스레드를 숨깁니다.",
