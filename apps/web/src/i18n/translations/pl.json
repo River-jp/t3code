@@ -7171,7 +7171,7 @@
   "5e80a98bcdfca4b7": "Otwórz folder WSL",
   "62b66356b58cb841": "Otwórz pull requesty",
   "6e63446be265174c": "Otwórz zgłoszenia",
-  "97ac2556d7e89ab6": "Open flows",
+  "97ac2556d7e89ab6": "Otwórz przepływy",
   "c239ef746faef305": "Użyj T3 Code w innej aplikacji (MCP)",
   "c4a57796810f295b": "Otwórz przepływy pracy",
   "cb786d50180baabf": "Otwórz użycie",
@@ -20299,7 +20299,7 @@
   ],
   "f21837892a7c1322": "Zobacz swoje agenty, zaimportuj projekty i skonfiguruj telefon.",
   "4caaafb5bd6e5556": "Informacje prawne",
-  "eaa3471abe51a3b3": "How T3 Code handles your data. Anonymous usage data collection is off.",
+  "eaa3471abe51a3b3": "Jak T3 Code przetwarza Twoje dane. Zbieranie anonimowych danych o użyciu jest wyłączone.",
   "54519fa37a8ba2b2": "Uwagi o zależnościach, zasobach i opcjonalnych narzędziach używanych przez T3 Code.",
   "e39a57514be028e9": "Przegląd",
   "7c0512387c3a42ea": "Stable",
@@ -22300,8 +22300,8 @@
   "c4828c33d09ed09c": "Do przodu",
   "18600b36873c0a35": "Strona główna T3 Code",
   "b1b6544a2908aef6": "Zgłoszenia",
-  "ce09e2583bff9e36": ["Flows (", ["count"], " pending)"],
-  "a8172c9ff741b9de": "Flows",
+  "ce09e2583bff9e36": ["Przepływy (", ["count"], " oczekujących)"],
+  "a8172c9ff741b9de": "Przepływy",
   "883cb1fd1467ce6f": "Użycie",
   "aba2fe3ecdb4e1ed": [
     [
@@ -23009,13 +23009,15 @@
       "count",
       "plural",
       {
-        "one": [["count"], " approval"],
-        "other": [["count"], " approvals"]
+        "few": [["count"], " zatwierdzenia"],
+        "many": [["count"], " zatwierdzeń"],
+        "one": [["count"], " zatwierdzenie"],
+        "other": [["count"], " zatwierdzeń"]
       }
     ]
   ],
-  "46f54a48d9c73b46": "Flows breadcrumb",
-  "79c0d9b335829758": "Refresh flows",
+  "46f54a48d9c73b46": "Ścieżka nawigacji przepływów",
+  "79c0d9b335829758": "Odśwież przepływy",
   "d8e50434940d02af": "Daemon is not running",
   "cd01e806481aeaef": "Start or reconnect the t3-flow daemon to view workflow runs.",
   "4773995f9e87f2b7": "Could not load runs",
@@ -23029,8 +23031,7 @@
   "2710044931787425": "Waiting for t3-flow daemon to become ready.",
   "2f227b05338cc407": "Install t3-flow on this environment and ensure it is on PATH.",
   "0be0af266c6e7f91": [
-    "Retrying in",
-    " ",
+    "Ponowna próba za ",
     {
       "i": 1,
       "v": "v"
@@ -23042,24 +23043,23 @@
   "61a64fe8063d9879": "Cooldowns",
   "ed2ea1ed27dbdb65": "Flows unavailable",
   "e67956cf5321e699": "Connect an environment that supports t3-flow orchestration and grants read permission.",
-  "383c2bb441b2b3c8": "Clipboard API is unavailable while copying path.",
-  "a90ec74b3cad3768": "Failed to copy path to the clipboard.",
-  "9411653cd45f4e62": "Approval conflict",
-  "b1d88d793bff979a": "This approval could not be applied. It may already be resolved, or a prerequisite (such as acknowledging unstaged conflicts or allowing early selection) is required.",
-  "383b374b1565c021": "Could not resolve approval",
-  "bb25c812d8a4cfcf": "The approval request failed.",
-  "2f4dd159ee3075d5": "Could not open worktree in editor",
-  "1e0718209353e2e8": "Failed to launch editor.",
-  "047db6c78248dc9f": "Resolution note",
-  "8d6ac5a2f7ccfe88": "Optional note for the resolution log...",
+  "383c2bb441b2b3c8": "Interfejs API schowka jest niedostępny podczas kopiowania ścieżki.",
+  "a90ec74b3cad3768": "Nie udało się skopiować ścieżki do schowka.",
+  "9411653cd45f4e62": "Konflikt zatwierdzenia",
+  "b1d88d793bff979a": "Nie udało się zastosować tego zatwierdzenia. Mogło zostać już rozstrzygnięte albo wymagany jest warunek wstępny (np. potwierdzenie konfliktów niedodanych do indeksu lub zezwolenie na wcześniejszy wybór).",
+  "383b374b1565c021": "Nie udało się rozstrzygnąć zatwierdzenia",
+  "bb25c812d8a4cfcf": "Żądanie zatwierdzenia nie powiodło się.",
+  "2f4dd159ee3075d5": "Nie udało się otworzyć worktree w edytorze",
+  "1e0718209353e2e8": "Nie udało się uruchomić edytora.",
+  "047db6c78248dc9f": "Notatka do rozstrzygnięcia",
+  "8d6ac5a2f7ccfe88": "Opcjonalna notatka do dziennika rozstrzygnięć...",
   "d21a0750c1e64065": "Manual conflict worktree",
   "afb8bba375e0ff0e": "Copy path",
   "7fd8120bba593fe6": "Acknowledge unstaged conflict resolution in this worktree",
   "d2c58986ebaaaa99": "Operate permission is required to resolve approvals on this environment.",
   "129e528642d3d1e5": "Confirm approval decision",
   "cfcc9616185a52fe": [
-    "Apply decision",
-    " ",
+    "Zastosować decyzję ",
     {
       "t": "strong",
       "i": 1,
@@ -23071,22 +23071,24 @@
     "?"
   ],
   "935d017635f76c12": "Submitting...",
-  "776a2813993286e1": ["Inspect run ", ["runId"]],
+  "776a2813993286e1": ["Sprawdź uruchomienie ", ["runId"]],
   "c2939cafa691cae4": "Start or reconnect the t3-flow daemon to view pending approvals and run errors.",
   "3df77c20ef04f463": "Could not load attention queue",
   "2677495a56fe2bd2": "All caught up",
   "add0643f1bfead5d": "No pending approvals or fatal run errors require your attention.",
   "ee391b723b0cc50a": "Inspect Run",
   "fb77bc179bad88d8": "Compare Variants",
-  "0156a11bbee3f95a": "Could not clear cooldowns",
-  "eae0d10d1804ffdf": "The cooldown request failed.",
+  "0156a11bbee3f95a": "Nie udało się wyczyścić okresów oczekiwania",
+  "eae0d10d1804ffdf": "Żądanie dotyczące okresu oczekiwania nie powiodło się.",
   "46bb2efa5591887b": [
     [
       "count",
       "plural",
       {
-        "one": ["Cleared ", ["count"], " cooldown"],
-        "other": ["Cleared ", ["count"], " cooldowns"]
+        "few": ["Wyczyszczono ", ["count"], " okresy oczekiwania"],
+        "many": ["Wyczyszczono ", ["count"], " okresów oczekiwania"],
+        "one": ["Wyczyszczono ", ["count"], " okres oczekiwania"],
+        "other": ["Wyczyszczono ", ["count"], " okresów oczekiwania"]
       }
     ]
   ],
@@ -23107,8 +23109,7 @@
   "00c2f5b7c2838e50": "Clear provider cooldown?",
   "6162171e0f101289": "This removes all active provider and model cooldowns so they can be scheduled immediately.",
   "edfa27287e6eb4fe": [
-    "Clear cooldown for",
-    " ",
+    "Wyczyścić okres oczekiwania dla ",
     {
       "t": "span",
       "i": 1,
@@ -23128,8 +23129,8 @@
     "?"
   ],
   "c6c7ed624dcef989": "Clearing...",
-  "ce9f245fe6d4605e": "Workflow DAG",
-  "de491e22da68e077": "Pending approval",
+  "ce9f245fe6d4605e": "Graf DAG przepływu",
+  "de491e22da68e077": "Oczekuje na zatwierdzenie",
   "5a168d5cc5f19fb9": "No nodes in this run",
   "d84a6eb72008cb18": "The workflow graph has not materialized any nodes yet.",
   "164e23be58406034": [
@@ -23140,28 +23141,28 @@
     }
   ],
   "a42c3f8ae084f3f5": "Compare",
-  "105692901fd804b5": "Clipboard API is unavailable while copying commit SHA.",
-  "6073fdce618424d0": "Failed to copy commit SHA to the clipboard.",
-  "d7c3ed24cb062a6d": "Could not cancel node",
-  "e713f2219311b563": "Could not reopen node",
-  "2194a785a26679b0": "The node request failed.",
-  "b45f7845b836192d": "Base",
-  "10666fa924280984": "Candidate",
+  "105692901fd804b5": "Interfejs API schowka jest niedostępny podczas kopiowania SHA commita.",
+  "6073fdce618424d0": "Nie udało się skopiować SHA commita do schowka.",
+  "d7c3ed24cb062a6d": "Nie udało się anulować węzła",
+  "e713f2219311b563": "Nie udało się ponownie otworzyć węzła",
+  "2194a785a26679b0": "Żądanie dotyczące węzła nie powiodło się.",
+  "b45f7845b836192d": "Baza",
+  "10666fa924280984": "Kandydat",
   "5121b679e80c726e": "Could not load diff",
   "9e5c1b36082b8bd9": "No git diff is available for this node yet.",
   "d82aa5b5249e33fd": "Diff truncated",
   "2b6798490abd68ee": [
-    "Total diff size is ",
+    "Całkowity rozmiar diffa to ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes; displaying truncated patch."
+    " bajtów; wyświetlana jest skrócona łatka."
   ],
   "fc7969e0c9b34a1e": "Binary",
   "b05a9123b374cdb9": "No artifacts recorded for this node.",
   "b66ecd2fa3e78c24": [
-    "attempt #",
+    "próba #",
     {
       "i": 1,
       "v": "v"
@@ -23172,12 +23173,12 @@
   "f9cd6a71a4444b30": "Could not load artifact",
   "592c10f7fa0a9f88": "Artifact content truncated at 256 KiB",
   "16ed94af52680022": [
-    "Full artifact size is ",
+    "Pełny rozmiar artefaktu to ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes."
+    " bajtów."
   ],
   "eacf5f04e84e3310": "Could not load node",
   "b02eb8c55a2f9ca8": "Cancel Node",
@@ -23191,18 +23192,17 @@
   "3e631da6f7af08bd": "Fan-Out Plans",
   "726dff0a816b0145": "No attempts recorded yet.",
   "3b57f6ebde076836": [
-    "in ",
+    "wejście ",
     {
       "i": 1,
       "v": "v"
     },
-    " (cached",
-    " ",
+    " (z pamięci podręcznej ",
     {
       "i": 2,
       "v": "v"
     },
-    ") / out ",
+    ") / wyjście ",
     {
       "i": 3,
       "v": "v"
@@ -23214,8 +23214,7 @@
   "939c864c8d620c6b": "Cancel node?",
   "ee09c757f2307493": "Reopen node?",
   "c996a7275a1bbdfc": [
-    "Cancel node",
-    " ",
+    "Anulować węzeł ",
     {
       "t": "code",
       "i": 1,
@@ -23224,12 +23223,10 @@
         "v": "v"
       }
     },
-    " ",
-    "and stop any running attempts?"
+    " i zatrzymać wszystkie trwające próby?"
   ],
   "eb3738752f2f2ea2": [
-    "Reopen node",
-    " ",
+    "Ponownie otworzyć węzeł ",
     {
       "t": "code",
       "i": 1,
@@ -23238,68 +23235,70 @@
         "v": "v"
       }
     },
-    "? Downstream accepted nodes may become stale."
+    "? Zaakceptowane węzły w dalszej części grafu mogą stać się nieaktualne."
   ],
-  "eb6d02b39de76b52": "Flow approval needed",
-  "a81711f4d43135a7": "Flow run error",
-  "324b24c1726eb872": "Pending",
-  "d65e9558f45724ff": "Synthesizing base",
-  "b095896a47ae7bb7": "Resolving conflict",
-  "a6d3cd735af89f89": "Preparing worktree",
-  "28e0b484763907d1": "Running",
-  "8d4657bf751c7b90": "Snapshotting",
-  "2354f73204ef9cc2": "Checking gates",
-  "7f18aa8c97f86a7b": "Accepting",
-  "4d755893cda0d229": "Retry pending",
-  "2b00ae611c004aad": "Waiting for review",
-  "a8a99e1225edbe3c": "Accepted",
-  "ee7336cdc44b3d31": "Stale",
-  "91ddd7a955df8492": "Cancelled",
-  "5a33b8feb7f759d4": "Running",
-  "8d70ad99e7f6974b": "Paused",
-  "29ed8982a08a804c": "Waiting for review",
-  "affdf8d5e834b721": "Completed",
-  "bb8bbb26b310af4d": "Failed",
-  "626a3ef46ce05797": "Cancelled",
-  "e5b11c010d26792a": "Low risk",
-  "b8078367b196d7a1": "Medium risk",
-  "871d52f915cae0c8": "High risk",
-  "ab71a60c28f8a639": "Gate approval",
-  "a53b09bf44a31fbf": "Merge conflict",
-  "80d83a0d7fb55970": "Circuit breaker",
-  "49ff2449bb3de96c": "Decision",
-  "7876cd48770d396b": "Failure recovery",
-  "76afca62a72c8954": "Task",
-  "5897c89d669ab2e9": "Selector",
-  "ee505be21d5c7f8c": "Conflict resolver",
-  "071401f7774f08ba": "Review",
-  "53c7fdc708a734c1": "Daemon running",
-  "722dfb1d4ec01e39": "Daemon starting",
-  "431c405737478f5f": "Daemon stopped",
-  "7b486891cfa4e9a2": "Daemon restarting",
-  "f683942caf6c4307": "Daemon unavailable",
-  "40900a6f3695d320": "The t3-flow CLI could not be found on this environment.",
-  "929d185cf8e75ee1": "Node.js version does not meet the t3-flow daemon requirement.",
-  "12a2b9b7433e6615": "The t3-flow daemon is locked by another running instance.",
-  "1cf0ea97c31b4dfe": "The t3-flow daemon failed to start.",
-  "406277eee77562d6": "The t3-flow daemon timed out before becoming ready.",
-  "671323ac5462aad4": "The t3-flow daemon protocol version does not match this server.",
-  "7cba498c60e69761": "The t3-flow daemon exited unexpectedly.",
-  "8fcfcfa660c97d0c": "Active",
-  "4d86249bcb3a7b63": "Ready to finalize",
-  "9b3def82a63d3f7e": "Stalled",
-  "d96ef69eeb57d1b0": "Connecting",
-  "d9177399fb65f2b6": "Clipboard API is unavailable while copying branch ref.",
-  "6364e22ee5e8b3ee": "Failed to copy branch ref to the clipboard.",
-  "715caab1cc6ff7ad": "Run action failed",
-  "271bd1cda715a20d": "The run command failed.",
+  "eb6d02b39de76b52": "Wymagane zatwierdzenie przepływu",
+  "a81711f4d43135a7": "Błąd uruchomienia przepływu",
+  "324b24c1726eb872": "Oczekuje",
+  "d65e9558f45724ff": "Synteza bazy",
+  "b095896a47ae7bb7": "Rozwiązywanie konfliktu",
+  "a6d3cd735af89f89": "Przygotowywanie worktree",
+  "28e0b484763907d1": "Działa",
+  "8d4657bf751c7b90": "Tworzenie migawki",
+  "2354f73204ef9cc2": "Sprawdzanie bramek",
+  "7f18aa8c97f86a7b": "Akceptowanie",
+  "4d755893cda0d229": "Oczekuje na ponowienie",
+  "2b00ae611c004aad": "Oczekuje na przegląd",
+  "a8a99e1225edbe3c": "Zaakceptowano",
+  "ee7336cdc44b3d31": "Nieaktualny",
+  "91ddd7a955df8492": "Anulowano",
+  "5a33b8feb7f759d4": "Działa",
+  "8d70ad99e7f6974b": "Wstrzymano",
+  "29ed8982a08a804c": "Oczekuje na przegląd",
+  "affdf8d5e834b721": "Ukończono",
+  "bb8bbb26b310af4d": "Niepowodzenie",
+  "626a3ef46ce05797": "Anulowano",
+  "e5b11c010d26792a": "Niskie ryzyko",
+  "b8078367b196d7a1": "Średnie ryzyko",
+  "871d52f915cae0c8": "Wysokie ryzyko",
+  "ab71a60c28f8a639": "Zatwierdzenie bramki",
+  "a53b09bf44a31fbf": "Konflikt scalania",
+  "80d83a0d7fb55970": "Wyłącznik awaryjny",
+  "49ff2449bb3de96c": "Decyzja",
+  "7876cd48770d396b": "Odzyskiwanie po awarii",
+  "76afca62a72c8954": "Zadanie",
+  "5897c89d669ab2e9": "Selektor",
+  "ee505be21d5c7f8c": "Rozwiązywanie konfliktów",
+  "071401f7774f08ba": "Przegląd",
+  "53c7fdc708a734c1": "Demon działa",
+  "722dfb1d4ec01e39": "Demon się uruchamia",
+  "431c405737478f5f": "Demon zatrzymany",
+  "7b486891cfa4e9a2": "Demon uruchamia się ponownie",
+  "f683942caf6c4307": "Demon niedostępny",
+  "40900a6f3695d320": "Nie znaleziono CLI t3-flow w tym środowisku.",
+  "929d185cf8e75ee1": "Wersja Node.js nie spełnia wymagań demona t3-flow.",
+  "12a2b9b7433e6615": "Demon t3-flow jest zablokowany przez inną uruchomioną instancję.",
+  "1cf0ea97c31b4dfe": "Nie udało się uruchomić demona t3-flow.",
+  "406277eee77562d6": "Demon t3-flow przekroczył limit czasu przed osiągnięciem gotowości.",
+  "671323ac5462aad4": "Wersja protokołu demona t3-flow nie pasuje do tego serwera.",
+  "7cba498c60e69761": "Demon t3-flow nieoczekiwanie zakończył działanie.",
+  "8fcfcfa660c97d0c": "Aktywne",
+  "4d86249bcb3a7b63": "Gotowe do sfinalizowania",
+  "9b3def82a63d3f7e": "Utknęło",
+  "d96ef69eeb57d1b0": "Łączenie",
+  "d9177399fb65f2b6": "Interfejs API schowka jest niedostępny podczas kopiowania referencji gałęzi.",
+  "6364e22ee5e8b3ee": "Nie udało się skopiować referencji gałęzi do schowka.",
+  "715caab1cc6ff7ad": "Akcja uruchomienia nie powiodła się",
+  "271bd1cda715a20d": "Polecenie uruchomienia nie powiodło się.",
   "268c8777b2800f0a": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " pending approval"],
-        "other": [["count"], " pending approvals"]
+        "few": [["count"], " oczekujące zatwierdzenia"],
+        "many": [["count"], " oczekujących zatwierdzeń"],
+        "one": [["count"], " oczekujące zatwierdzenie"],
+        "other": [["count"], " oczekujących zatwierdzeń"]
       }
     ]
   ],
@@ -23319,8 +23318,7 @@
   "f06b48e31c36e33e": "Last daemon run error",
   "37b85be12f51175a": "Cancel flow run?",
   "21452934ec911773": [
-    "Stop all running attempts for",
-    " ",
+    "Zatrzymać wszystkie trwające próby dla ",
     {
       "t": "code",
       "i": 1,
@@ -23329,27 +23327,28 @@
         "v": "v"
       }
     },
-    " ",
-    "and mark this run as cancelled?"
+    " i oznaczyć to uruchomienie jako anulowane?"
   ],
   "6ae29e473b55fdb2": "Keep Running",
   "e2a424d983dd2337": "Cancelling...",
-  "cb75257d8bd92242": "Filter events",
-  "ddc93adba27d54af": "Filter by event type or node ID...",
+  "cb75257d8bd92242": "Filtruj zdarzenia",
+  "ddc93adba27d54af": "Filtruj według typu zdarzenia lub ID węzła...",
   "9c24dcc59cee8d76": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " event"],
-        "other": [["count"], " events"]
+        "few": [["count"], " zdarzenia"],
+        "many": [["count"], " zdarzeń"],
+        "one": [["count"], " zdarzenie"],
+        "other": [["count"], " zdarzeń"]
       }
     ]
   ],
   "38667019d0dd761f": "Live event stream limit reached",
   "9e6855c4f093ac12": "Too many active event streams are open on this daemon (max 8). Close another live log to stream this run.",
   "74a09ee27105b7c2": [
-    "Stream resynchronized (",
+    "Strumień ponownie zsynchronizowany (",
     {
       "i": 1,
       "v": "v"
@@ -23358,35 +23357,35 @@
   ],
   "3bc7e2f34a785f9d": "Events were resynced after a stream lag or reconnect.",
   "441024b8f4552636": [
-    "Showing the latest ",
+    "Wyświetlanie ostatnich ",
     {
       "i": 1,
       "v": "v"
     },
-    " buffered events."
+    " zdarzeń z bufora."
   ],
   "45daba914c28e0da": "Waiting for run events...",
   "6741addfeb3a31d9": "No events match this filter.",
   "b7cf8126e620610a": "Live Run Event Log",
-  "28076e14bd1cdb52": "This approval was already resolved",
-  "1ec90309215ff815": "Could not select winner",
-  "dd5fe92600702276": "Failed to resolve selector.",
-  "e602c0eeb3049d3f": "Selection note",
-  "fd4a652ae7720ffb": "Optional note...",
+  "28076e14bd1cdb52": "To zatwierdzenie zostało już rozstrzygnięte",
+  "1ec90309215ff815": "Nie udało się wybrać zwycięzcy",
+  "dd5fe92600702276": "Nie udało się rozstrzygnąć selektora.",
+  "e602c0eeb3049d3f": "Notatka do wyboru",
+  "fd4a652ae7720ffb": "Opcjonalna notatka...",
   "35990f4ebf4d7b60": "Winner",
   "8a0136b08bef3cba": "Select Winner",
   "0d044d4bfde74082": "No diff available.",
   "a65a46e7aba0ff7a": [
-    "Patch truncated (total ",
+    "Łatka skrócona (łącznie ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes)."
+    " bajtów)."
   ],
   "18053178da811c6d": "Could not load variant comparison",
   "c0a240668c94061f": [
-    "Selected winner: ",
+    "Wybrany zwycięzca: ",
     {
       "i": 1,
       "v": "v"
@@ -23399,8 +23398,7 @@
   "94408f36e3eea831": "Allow early selection before all variants settle",
   "ca742a265bef1f15": "Confirm winner selection",
   "0f0c32d3f2ae7cfc": [
-    "Select",
-    " ",
+    "Wybrać ",
     {
       "t": "strong",
       "i": 1,
@@ -23409,24 +23407,25 @@
         "v": "v"
       }
     },
-    " ",
-    "as the winning implementation for this selector?"
+    " jako zwycięską implementację dla tego selektora?"
   ],
   "68525bc52ff61896": "Selecting...",
   "52af672d65aa058e": "Confirm Winner",
   "10b62e356cc14802": "Compare selector variants",
-  "8c5432ebfdc32b3b": "Could not start flow run",
-  "0521412a848c023a": "Failed to start run.",
-  "248e162ccb798d2f": "Registered project",
-  "0b41963174f72f48": "Select a project...",
+  "8c5432ebfdc32b3b": "Nie udało się uruchomić przepływu",
+  "0521412a848c023a": "Nie udało się rozpocząć uruchomienia.",
+  "248e162ccb798d2f": "Zarejestrowany projekt",
+  "0b41963174f72f48": "Wybierz projekt...",
   "ecfc2156ad7a594a": "/path/to/repository",
   "7654da33080fb43f": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " node"],
-        "other": [["count"], " nodes"]
+        "few": [["count"], " węzły"],
+        "many": [["count"], " węzłów"],
+        "one": [["count"], " węzeł"],
+        "other": [["count"], " węzłów"]
       }
     ]
   ],
@@ -23465,7 +23464,7 @@
   "1e8c8355c29b73b8": "Start executing immediately",
   "d767248f5efc3505": "Starting...",
   "c881c18cc4d606c4": [
-    "Start ",
+    "Uruchom ",
     {
       "i": 1,
       "v": "v"

@@ -20715,7 +20715,7 @@
   "c4828c33d09ed09c": "Gå framåt",
   "18600b36873c0a35": "T3 Code start",
   "b1b6544a2908aef6": "Ärenden",
-  "ce09e2583bff9e36": ["Flows (", ["count"], " pending)"],
+  "ce09e2583bff9e36": ["Flöden (", ["count"], " väntande)"],
   "a8172c9ff741b9de": "Flöden",
   "883cb1fd1467ce6f": "Användning",
   "aba2fe3ecdb4e1ed": [
@@ -21303,8 +21303,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " approval"],
-        "other": [["count"], " approvals"]
+        "one": [["count"], " godkännande"],
+        "other": [["count"], " godkännanden"]
       }
     ]
   ],
@@ -21323,8 +21323,7 @@
   "2710044931787425": "Väntar på att t3-flow-demonen ska bli redo.",
   "2f227b05338cc407": "Installera t3-flow i den här miljön och se till att den finns i PATH.",
   "0be0af266c6e7f91": [
-    "Retrying in",
-    " ",
+    "Försöker igen om ",
     {
       "i": 1,
       "v": "v"
@@ -21352,8 +21351,7 @@
   "d2c58986ebaaaa99": "Behörighet att utföra åtgärder krävs för att hantera godkännanden i den här miljön.",
   "129e528642d3d1e5": "Bekräfta godkännandebeslut",
   "cfcc9616185a52fe": [
-    "Apply decision",
-    " ",
+    "Tillämpa beslutet ",
     {
       "t": "strong",
       "i": 1,
@@ -21365,7 +21363,7 @@
     "?"
   ],
   "935d017635f76c12": "Skickar...",
-  "776a2813993286e1": ["Inspect run ", ["runId"]],
+  "776a2813993286e1": ["Granska körning ", ["runId"]],
   "c2939cafa691cae4": "Starta eller återanslut t3-flow-demonen för att visa väntande godkännanden och körfel.",
   "3df77c20ef04f463": "Kunde inte läsa in åtgärdskön",
   "2677495a56fe2bd2": "Allt är klart",
@@ -21379,8 +21377,8 @@
       "count",
       "plural",
       {
-        "one": ["Cleared ", ["count"], " cooldown"],
-        "other": ["Cleared ", ["count"], " cooldowns"]
+        "one": [["count"], " väntetid rensad"],
+        "other": [["count"], " väntetider rensade"]
       }
     ]
   ],
@@ -21401,8 +21399,7 @@
   "00c2f5b7c2838e50": "Rensa leverantörsnedkylning?",
   "6162171e0f101289": "Detta tar bort alla aktiva leverantörs- och modellnedkylningar så att de kan schemaläggas direkt.",
   "edfa27287e6eb4fe": [
-    "Clear cooldown for",
-    " ",
+    "Rensa väntetiden för ",
     {
       "t": "span",
       "i": 1,
@@ -21445,17 +21442,17 @@
   "9e5c1b36082b8bd9": "Ingen git-diff är tillgänglig för den här noden ännu.",
   "d82aa5b5249e33fd": "Diff trunkerad",
   "2b6798490abd68ee": [
-    "Total diff size is ",
+    "Total diff-storlek är ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes; displaying truncated patch."
+    " byte; visar avkortad patch."
   ],
   "fc7969e0c9b34a1e": "Binär",
   "b05a9123b374cdb9": "Inga artefakter har registrerats för den här noden.",
   "b66ecd2fa3e78c24": [
-    "attempt #",
+    "försök #",
     {
       "i": 1,
       "v": "v"
@@ -21466,12 +21463,12 @@
   "f9cd6a71a4444b30": "Kunde inte läsa in artefakten",
   "592c10f7fa0a9f88": "Artefaktinnehållet trunkerades vid 256 KiB",
   "16ed94af52680022": [
-    "Full artifact size is ",
+    "Full artefaktstorlek är ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes."
+    " byte."
   ],
   "eacf5f04e84e3310": "Kunde inte läsa in noden",
   "b02eb8c55a2f9ca8": "Avbryt nod",
@@ -21490,13 +21487,12 @@
       "i": 1,
       "v": "v"
     },
-    " (cached",
-    " ",
+    " (cachade ",
     {
       "i": 2,
       "v": "v"
     },
-    ") / out ",
+    ") / ut ",
     {
       "i": 3,
       "v": "v"
@@ -21508,8 +21504,7 @@
   "939c864c8d620c6b": "Avbryt nod?",
   "ee09c757f2307493": "Återöppna nod?",
   "c996a7275a1bbdfc": [
-    "Cancel node",
-    " ",
+    "Avbryt noden ",
     {
       "t": "code",
       "i": 1,
@@ -21518,12 +21513,10 @@
         "v": "v"
       }
     },
-    " ",
-    "and stop any running attempts?"
+    " och stoppa alla pågående försök?"
   ],
   "eb3738752f2f2ea2": [
-    "Reopen node",
-    " ",
+    "Öppna noden ",
     {
       "t": "code",
       "i": 1,
@@ -21532,7 +21525,7 @@
         "v": "v"
       }
     },
-    "? Downstream accepted nodes may become stale."
+    " igen? Godkända noder längre ned i flödet kan bli inaktuella."
   ],
   "eb6d02b39de76b52": "Flödesgodkännande krävs",
   "a81711f4d43135a7": "Fel i flödeskörning",
@@ -21592,8 +21585,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " pending approval"],
-        "other": [["count"], " pending approvals"]
+        "one": [["count"], " väntande godkännande"],
+        "other": [["count"], " väntande godkännanden"]
       }
     ]
   ],
@@ -21613,8 +21606,7 @@
   "f06b48e31c36e33e": "Senaste körfel i demonen",
   "37b85be12f51175a": "Avbryt flödeskörning?",
   "21452934ec911773": [
-    "Stop all running attempts for",
-    " ",
+    "Stoppa alla pågående försök för ",
     {
       "t": "code",
       "i": 1,
@@ -21623,8 +21615,7 @@
         "v": "v"
       }
     },
-    " ",
-    "and mark this run as cancelled?"
+    " och markera den här körningen som avbruten?"
   ],
   "6ae29e473b55fdb2": "Fortsätt köra",
   "e2a424d983dd2337": "Avbryter...",
@@ -21635,15 +21626,15 @@
       "count",
       "plural",
       {
-        "one": [["count"], " event"],
-        "other": [["count"], " events"]
+        "one": [["count"], " händelse"],
+        "other": [["count"], " händelser"]
       }
     ]
   ],
   "38667019d0dd761f": "Gränsen för direktsända händelseströmmar har nåtts",
   "9e6855c4f093ac12": "För många aktiva händelseströmmar är öppna på den här demonen (max 8). Stäng en annan direktlogg för att strömma denna körning.",
   "74a09ee27105b7c2": [
-    "Stream resynchronized (",
+    "Strömmen omsynkroniserades (",
     {
       "i": 1,
       "v": "v"
@@ -21652,12 +21643,12 @@
   ],
   "3bc7e2f34a785f9d": "Händelser synkroniserades om efter fördröjning eller återanslutning.",
   "441024b8f4552636": [
-    "Showing the latest ",
+    "Visar de senaste ",
     {
       "i": 1,
       "v": "v"
     },
-    " buffered events."
+    " buffrade händelserna."
   ],
   "45daba914c28e0da": "Väntar på körhändelser...",
   "6741addfeb3a31d9": "Inga händelser matchar det här filtret.",
@@ -21671,16 +21662,16 @@
   "8a0136b08bef3cba": "Välj vinnare",
   "0d044d4bfde74082": "Ingen diff tillgänglig.",
   "a65a46e7aba0ff7a": [
-    "Patch truncated (total ",
+    "Patchen trunkerad (totalt ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes)."
+    " byte)."
   ],
   "18053178da811c6d": "Kunde inte läsa in variantjämförelse",
   "c0a240668c94061f": [
-    "Selected winner: ",
+    "Vald vinnare: ",
     {
       "i": 1,
       "v": "v"
@@ -21693,8 +21684,7 @@
   "94408f36e3eea831": "Tillåt tidigt val innan alla varianter är klara",
   "ca742a265bef1f15": "Bekräfta val av vinnare",
   "0f0c32d3f2ae7cfc": [
-    "Select",
-    " ",
+    "Välj ",
     {
       "t": "strong",
       "i": 1,
@@ -21703,8 +21693,7 @@
         "v": "v"
       }
     },
-    " ",
-    "as the winning implementation for this selector?"
+    " som vinnande implementation för den här väljaren?"
   ],
   "68525bc52ff61896": "Väljer...",
   "52af672d65aa058e": "Bekräfta vinnare",
@@ -21719,8 +21708,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " node"],
-        "other": [["count"], " nodes"]
+        "one": [["count"], " nod"],
+        "other": [["count"], " noder"]
       }
     ]
   ],
@@ -21759,7 +21748,7 @@
   "1e8c8355c29b73b8": "Börja köra omedelbart",
   "d767248f5efc3505": "Startar...",
   "c881c18cc4d606c4": [
-    "Start ",
+    "Starta ",
     {
       "i": 1,
       "v": "v"

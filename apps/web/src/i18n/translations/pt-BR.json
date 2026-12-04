@@ -20831,7 +20831,7 @@
   "c4828c33d09ed09c": "Avançar",
   "18600b36873c0a35": "Início do T3 Code",
   "b1b6544a2908aef6": "Issues",
-  "ce09e2583bff9e36": ["Flows (", ["count"], " pending)"],
+  "ce09e2583bff9e36": ["Fluxos (", ["count"], " pendentes)"],
   "a8172c9ff741b9de": "Fluxos",
   "883cb1fd1467ce6f": "Uso",
   "aba2fe3ecdb4e1ed": [
@@ -21427,8 +21427,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " approval"],
-        "other": [["count"], " approvals"]
+        "one": [["count"], " aprovação"],
+        "other": [["count"], " aprovações"]
       }
     ]
   ],
@@ -21447,8 +21447,7 @@
   "2710044931787425": "Aguardando o daemon do t3-flow ficar pronto.",
   "2f227b05338cc407": "Instale o t3-flow neste ambiente e garanta que ele esteja no PATH.",
   "0be0af266c6e7f91": [
-    "Retrying in",
-    " ",
+    "Tentando novamente em ",
     {
       "i": 1,
       "v": "v"
@@ -21476,8 +21475,7 @@
   "d2c58986ebaaaa99": "É necessária permissão de operação para resolver aprovações neste ambiente.",
   "129e528642d3d1e5": "Confirmar decisão de aprovação",
   "cfcc9616185a52fe": [
-    "Apply decision",
-    " ",
+    "Aplicar a decisão ",
     {
       "t": "strong",
       "i": 1,
@@ -21489,7 +21487,7 @@
     "?"
   ],
   "935d017635f76c12": "Enviando...",
-  "776a2813993286e1": ["Inspect run ", ["runId"]],
+  "776a2813993286e1": ["Inspecionar a execução ", ["runId"]],
   "c2939cafa691cae4": "Inicie ou reconecte o daemon do t3-flow para ver aprovações pendentes e erros de execução.",
   "3df77c20ef04f463": "Não foi possível carregar a fila de atenção",
   "2677495a56fe2bd2": "Tudo em dia",
@@ -21503,8 +21501,8 @@
       "count",
       "plural",
       {
-        "one": ["Cleared ", ["count"], " cooldown"],
-        "other": ["Cleared ", ["count"], " cooldowns"]
+        "one": [["count"], " período de espera limpo"],
+        "other": [["count"], " períodos de espera limpos"]
       }
     ]
   ],
@@ -21525,8 +21523,7 @@
   "00c2f5b7c2838e50": "Limpar resfriamento do provedor?",
   "6162171e0f101289": "Isso remove todos os resfriamentos ativos de provedores e modelos para que possam ser agendados imediatamente.",
   "edfa27287e6eb4fe": [
-    "Clear cooldown for",
-    " ",
+    "Limpar o período de espera de ",
     {
       "t": "span",
       "i": 1,
@@ -21569,17 +21566,17 @@
   "9e5c1b36082b8bd9": "Nenhum diff git está disponível para este nó ainda.",
   "d82aa5b5249e33fd": "Diff truncado",
   "2b6798490abd68ee": [
-    "Total diff size is ",
+    "O tamanho total do diff é de ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes; displaying truncated patch."
+    " bytes; exibindo patch truncado."
   ],
   "fc7969e0c9b34a1e": "Binário",
   "b05a9123b374cdb9": "Nenhum artefato registrado para este nó.",
   "b66ecd2fa3e78c24": [
-    "attempt #",
+    "tentativa #",
     {
       "i": 1,
       "v": "v"
@@ -21590,7 +21587,7 @@
   "f9cd6a71a4444b30": "Não foi possível carregar o artefato",
   "592c10f7fa0a9f88": "Conteúdo do artefato truncado em 256 KiB",
   "16ed94af52680022": [
-    "Full artifact size is ",
+    "O tamanho completo do artefato é de ",
     {
       "i": 1,
       "v": "v"
@@ -21609,18 +21606,17 @@
   "3e631da6f7af08bd": "Planos de fan-out",
   "726dff0a816b0145": "Nenhuma tentativa registrada ainda.",
   "3b57f6ebde076836": [
-    "in ",
+    "entrada ",
     {
       "i": 1,
       "v": "v"
     },
-    " (cached",
-    " ",
+    " (em cache ",
     {
       "i": 2,
       "v": "v"
     },
-    ") / out ",
+    ") / saída ",
     {
       "i": 3,
       "v": "v"
@@ -21632,8 +21628,7 @@
   "939c864c8d620c6b": "Cancelar nó?",
   "ee09c757f2307493": "Reabrir nó?",
   "c996a7275a1bbdfc": [
-    "Cancel node",
-    " ",
+    "Cancelar o nó ",
     {
       "t": "code",
       "i": 1,
@@ -21642,12 +21637,10 @@
         "v": "v"
       }
     },
-    " ",
-    "and stop any running attempts?"
+    " e interromper as tentativas em execução?"
   ],
   "eb3738752f2f2ea2": [
-    "Reopen node",
-    " ",
+    "Reabrir o nó ",
     {
       "t": "code",
       "i": 1,
@@ -21656,7 +21649,7 @@
         "v": "v"
       }
     },
-    "? Downstream accepted nodes may become stale."
+    "? Os nós aceitos a jusante podem ficar desatualizados."
   ],
   "eb6d02b39de76b52": "Aprovação de fluxo necessária",
   "a81711f4d43135a7": "Erro na execução de fluxo",
@@ -21716,8 +21709,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " pending approval"],
-        "other": [["count"], " pending approvals"]
+        "one": [["count"], " aprovação pendente"],
+        "other": [["count"], " aprovações pendentes"]
       }
     ]
   ],
@@ -21737,8 +21730,7 @@
   "f06b48e31c36e33e": "Último erro de execução do daemon",
   "37b85be12f51175a": "Cancelar execução do fluxo?",
   "21452934ec911773": [
-    "Stop all running attempts for",
-    " ",
+    "Interromper todas as tentativas em execução de ",
     {
       "t": "code",
       "i": 1,
@@ -21747,8 +21739,7 @@
         "v": "v"
       }
     },
-    " ",
-    "and mark this run as cancelled?"
+    " e marcar esta execução como cancelada?"
   ],
   "6ae29e473b55fdb2": "Manter em execução",
   "e2a424d983dd2337": "Cancelando...",
@@ -21759,15 +21750,15 @@
       "count",
       "plural",
       {
-        "one": [["count"], " event"],
-        "other": [["count"], " events"]
+        "one": [["count"], " evento"],
+        "other": [["count"], " eventos"]
       }
     ]
   ],
   "38667019d0dd761f": "Limite de fluxos de eventos ao vivo atingido",
   "9e6855c4f093ac12": "Muitos fluxos de eventos ativos estão abertos neste daemon (máx. 8). Feche outro log ao vivo para transmitir esta execução.",
   "74a09ee27105b7c2": [
-    "Stream resynchronized (",
+    "Stream ressincronizado (",
     {
       "i": 1,
       "v": "v"
@@ -21776,12 +21767,12 @@
   ],
   "3bc7e2f34a785f9d": "Os eventos foram ressincronizados após atraso ou reconexão do fluxo.",
   "441024b8f4552636": [
-    "Showing the latest ",
+    "Mostrando os últimos ",
     {
       "i": 1,
       "v": "v"
     },
-    " buffered events."
+    " eventos em buffer."
   ],
   "45daba914c28e0da": "Aguardando eventos da execução...",
   "6741addfeb3a31d9": "Nenhum evento corresponde a este filtro.",
@@ -21795,7 +21786,7 @@
   "8a0136b08bef3cba": "Selecionar vencedor",
   "0d044d4bfde74082": "Nenhum diff disponível.",
   "a65a46e7aba0ff7a": [
-    "Patch truncated (total ",
+    "Patch truncado (total de ",
     {
       "i": 1,
       "v": "v"
@@ -21804,7 +21795,7 @@
   ],
   "18053178da811c6d": "Não foi possível carregar a comparação de variantes",
   "c0a240668c94061f": [
-    "Selected winner: ",
+    "Vencedor selecionado: ",
     {
       "i": 1,
       "v": "v"
@@ -21817,8 +21808,7 @@
   "94408f36e3eea831": "Permitir seleção antecipada antes que todas as variantes concluam",
   "ca742a265bef1f15": "Confirmar seleção do vencedor",
   "0f0c32d3f2ae7cfc": [
-    "Select",
-    " ",
+    "Selecionar ",
     {
       "t": "strong",
       "i": 1,
@@ -21827,8 +21817,7 @@
         "v": "v"
       }
     },
-    " ",
-    "as the winning implementation for this selector?"
+    " como a implementação vencedora deste seletor?"
   ],
   "68525bc52ff61896": "Selecionando...",
   "52af672d65aa058e": "Confirmar vencedor",
@@ -21843,8 +21832,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " node"],
-        "other": [["count"], " nodes"]
+        "one": [["count"], " nó"],
+        "other": [["count"], " nós"]
       }
     ]
   ],
@@ -21883,7 +21872,7 @@
   "1e8c8355c29b73b8": "Iniciar execução imediatamente",
   "d767248f5efc3505": "Iniciando...",
   "c881c18cc4d606c4": [
-    "Start ",
+    "Iniciar ",
     {
       "i": 1,
       "v": "v"

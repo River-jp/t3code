@@ -20923,7 +20923,7 @@
   "c4828c33d09ed09c": "Avancer",
   "18600b36873c0a35": "Accueil T3 Code",
   "b1b6544a2908aef6": "Tickets",
-  "ce09e2583bff9e36": ["Flows (", ["count"], " pending)"],
+  "ce09e2583bff9e36": ["Flux (", ["count"], " en attente)"],
   "a8172c9ff741b9de": "Flux",
   "883cb1fd1467ce6f": "Utilisation",
   "aba2fe3ecdb4e1ed": [
@@ -21518,8 +21518,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " approval"],
-        "other": [["count"], " approvals"]
+        "one": [["count"], " approbation"],
+        "other": [["count"], " approbations"]
       }
     ]
   ],
@@ -21538,8 +21538,7 @@
   "2710044931787425": "En attente que le démon t3-flow soit prêt.",
   "2f227b05338cc407": "Installez t3-flow sur cet environnement et assurez-vous qu'il est dans le PATH.",
   "0be0af266c6e7f91": [
-    "Retrying in",
-    " ",
+    "Nouvelle tentative dans ",
     {
       "i": 1,
       "v": "v"
@@ -21567,8 +21566,7 @@
   "d2c58986ebaaaa99": "L'autorisation d'exploitation est requise pour résoudre les approbations sur cet environnement.",
   "129e528642d3d1e5": "Confirmer la décision d'approbation",
   "cfcc9616185a52fe": [
-    "Apply decision",
-    " ",
+    "Appliquer la décision ",
     {
       "t": "strong",
       "i": 1,
@@ -21577,10 +21575,10 @@
         "v": "v"
       }
     },
-    "?"
+    " ?"
   ],
   "935d017635f76c12": "Envoi...",
-  "776a2813993286e1": ["Inspect run ", ["runId"]],
+  "776a2813993286e1": ["Inspecter l'exécution ", ["runId"]],
   "c2939cafa691cae4": "Démarrez ou reconnectez le démon t3-flow pour voir les approbations en attente et les erreurs d'exécution.",
   "3df77c20ef04f463": "Impossible de charger la file d'attente des actions requises",
   "2677495a56fe2bd2": "Tout est à jour",
@@ -21594,8 +21592,8 @@
       "count",
       "plural",
       {
-        "one": ["Cleared ", ["count"], " cooldown"],
-        "other": ["Cleared ", ["count"], " cooldowns"]
+        "one": [["count"], " période d'attente effacée"],
+        "other": [["count"], " périodes d'attente effacées"]
       }
     ]
   ],
@@ -21616,8 +21614,7 @@
   "00c2f5b7c2838e50": "Effacer la temporisation du fournisseur ?",
   "6162171e0f101289": "Cela supprime toutes les temporisations actives des fournisseurs et des modèles afin qu'ils puissent être planifiés immédiatement.",
   "edfa27287e6eb4fe": [
-    "Clear cooldown for",
-    " ",
+    "Effacer la période d'attente pour ",
     {
       "t": "span",
       "i": 1,
@@ -21634,7 +21631,7 @@
         }
       ]
     },
-    "?"
+    " ?"
   ],
   "c6c7ed624dcef989": "Suppression...",
   "ce9f245fe6d4605e": "DAG du workflow",
@@ -21660,17 +21657,17 @@
   "9e5c1b36082b8bd9": "Aucun diff git n'est encore disponible pour ce nœud.",
   "d82aa5b5249e33fd": "Diff tronqué",
   "2b6798490abd68ee": [
-    "Total diff size is ",
+    "La taille totale du diff est de ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes; displaying truncated patch."
+    " octets ; affichage d'un patch tronqué."
   ],
   "fc7969e0c9b34a1e": "Binaire",
   "b05a9123b374cdb9": "Aucun artefact enregistré pour ce nœud.",
   "b66ecd2fa3e78c24": [
-    "attempt #",
+    "tentative n° ",
     {
       "i": 1,
       "v": "v"
@@ -21681,12 +21678,12 @@
   "f9cd6a71a4444b30": "Impossible de charger l'artefact",
   "592c10f7fa0a9f88": "Contenu de l'artefact tronqué à 256 Kio",
   "16ed94af52680022": [
-    "Full artifact size is ",
+    "La taille complète de l'artefact est de ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes."
+    " octets."
   ],
   "eacf5f04e84e3310": "Impossible de charger le nœud",
   "b02eb8c55a2f9ca8": "Annuler le nœud",
@@ -21700,18 +21697,17 @@
   "3e631da6f7af08bd": "Plans de déploiement",
   "726dff0a816b0145": "Aucune tentative enregistrée pour le moment.",
   "3b57f6ebde076836": [
-    "in ",
+    "entrée ",
     {
       "i": 1,
       "v": "v"
     },
-    " (cached",
-    " ",
+    " (en cache ",
     {
       "i": 2,
       "v": "v"
     },
-    ") / out ",
+    ") / sortie ",
     {
       "i": 3,
       "v": "v"
@@ -21723,8 +21719,7 @@
   "939c864c8d620c6b": "Annuler le nœud ?",
   "ee09c757f2307493": "Rouvrir le nœud ?",
   "c996a7275a1bbdfc": [
-    "Cancel node",
-    " ",
+    "Annuler le nœud ",
     {
       "t": "code",
       "i": 1,
@@ -21733,12 +21728,10 @@
         "v": "v"
       }
     },
-    " ",
-    "and stop any running attempts?"
+    " et arrêter toutes les tentatives en cours ?"
   ],
   "eb3738752f2f2ea2": [
-    "Reopen node",
-    " ",
+    "Rouvrir le nœud ",
     {
       "t": "code",
       "i": 1,
@@ -21747,7 +21740,7 @@
         "v": "v"
       }
     },
-    "? Downstream accepted nodes may become stale."
+    " ? Les nœuds acceptés en aval risquent de devenir obsolètes."
   ],
   "eb6d02b39de76b52": "Approbation de flux requise",
   "a81711f4d43135a7": "Erreur d'exécution de flux",
@@ -21807,8 +21800,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " pending approval"],
-        "other": [["count"], " pending approvals"]
+        "one": [["count"], " approbation en attente"],
+        "other": [["count"], " approbations en attente"]
       }
     ]
   ],
@@ -21828,8 +21821,7 @@
   "f06b48e31c36e33e": "Dernière erreur d'exécution du démon",
   "37b85be12f51175a": "Annuler l'exécution du flux ?",
   "21452934ec911773": [
-    "Stop all running attempts for",
-    " ",
+    "Arrêter toutes les tentatives en cours pour ",
     {
       "t": "code",
       "i": 1,
@@ -21838,8 +21830,7 @@
         "v": "v"
       }
     },
-    " ",
-    "and mark this run as cancelled?"
+    " et marquer cette exécution comme annulée ?"
   ],
   "6ae29e473b55fdb2": "Continuer l'exécution",
   "e2a424d983dd2337": "Annulation...",
@@ -21850,15 +21841,15 @@
       "count",
       "plural",
       {
-        "one": [["count"], " event"],
-        "other": [["count"], " events"]
+        "one": [["count"], " événement"],
+        "other": [["count"], " événements"]
       }
     ]
   ],
   "38667019d0dd761f": "Limite de flux d'événements en direct atteinte",
   "9e6855c4f093ac12": "Trop de flux d'événements actifs sont ouverts sur ce démon (max 8). Fermez un autre journal en direct pour diffuser cette exécution.",
   "74a09ee27105b7c2": [
-    "Stream resynchronized (",
+    "Flux resynchronisé (",
     {
       "i": 1,
       "v": "v"
@@ -21867,12 +21858,12 @@
   ],
   "3bc7e2f34a785f9d": "Les événements ont été resynchronisés après un retard ou une reconnexion du flux.",
   "441024b8f4552636": [
-    "Showing the latest ",
+    "Affichage des ",
     {
       "i": 1,
       "v": "v"
     },
-    " buffered events."
+    " derniers événements mis en mémoire tampon."
   ],
   "45daba914c28e0da": "En attente d'événements d'exécution...",
   "6741addfeb3a31d9": "Aucun événement ne correspond à ce filtre.",
@@ -21886,16 +21877,16 @@
   "8a0136b08bef3cba": "Sélectionner le gagnant",
   "0d044d4bfde74082": "Aucun diff disponible.",
   "a65a46e7aba0ff7a": [
-    "Patch truncated (total ",
+    "Patch tronqué (total : ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes)."
+    " octets)."
   ],
   "18053178da811c6d": "Impossible de charger la comparaison des variantes",
   "c0a240668c94061f": [
-    "Selected winner: ",
+    "Gagnant sélectionné : ",
     {
       "i": 1,
       "v": "v"
@@ -21908,8 +21899,7 @@
   "94408f36e3eea831": "Autoriser la sélection anticipée avant la fin de toutes les variantes",
   "ca742a265bef1f15": "Confirmer la sélection du gagnant",
   "0f0c32d3f2ae7cfc": [
-    "Select",
-    " ",
+    "Sélectionner ",
     {
       "t": "strong",
       "i": 1,
@@ -21918,8 +21908,7 @@
         "v": "v"
       }
     },
-    " ",
-    "as the winning implementation for this selector?"
+    " comme implémentation gagnante pour ce sélecteur ?"
   ],
   "68525bc52ff61896": "Sélection...",
   "52af672d65aa058e": "Confirmer le gagnant",
@@ -21934,8 +21923,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " node"],
-        "other": [["count"], " nodes"]
+        "one": [["count"], " nœud"],
+        "other": [["count"], " nœuds"]
       }
     ]
   ],
@@ -21974,7 +21963,7 @@
   "1e8c8355c29b73b8": "Démarrer l'exécution immédiatement",
   "d767248f5efc3505": "Démarrage...",
   "c881c18cc4d606c4": [
-    "Start ",
+    "Démarrer ",
     {
       "i": 1,
       "v": "v"

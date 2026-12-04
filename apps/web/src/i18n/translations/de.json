@@ -20885,7 +20885,7 @@
   "c4828c33d09ed09c": "Vorwärts",
   "18600b36873c0a35": "T3-Code-Startseite",
   "b1b6544a2908aef6": "Issues",
-  "ce09e2583bff9e36": ["Flows (", ["count"], " pending)"],
+  "ce09e2583bff9e36": ["Flows (", ["count"], " ausstehend)"],
   "a8172c9ff741b9de": "Flows",
   "883cb1fd1467ce6f": "Nutzung",
   "aba2fe3ecdb4e1ed": [
@@ -21485,8 +21485,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " approval"],
-        "other": [["count"], " approvals"]
+        "one": [["count"], " Genehmigung"],
+        "other": [["count"], " Genehmigungen"]
       }
     ]
   ],
@@ -21505,8 +21505,7 @@
   "2710044931787425": "Warten auf Bereitschaft des t3-flow-Daemons.",
   "2f227b05338cc407": "Installiere t3-flow in dieser Umgebung und stelle sicher, dass es im PATH liegt.",
   "0be0af266c6e7f91": [
-    "Retrying in",
-    " ",
+    "Neuer Versuch in ",
     {
       "i": 1,
       "v": "v"
@@ -21534,8 +21533,7 @@
   "d2c58986ebaaaa99": "Zum Abschließen von Genehmigungen in dieser Umgebung ist die Ausführungsberechtigung erforderlich.",
   "129e528642d3d1e5": "Genehmigungsentscheidung bestätigen",
   "cfcc9616185a52fe": [
-    "Apply decision",
-    " ",
+    "Entscheidung ",
     {
       "t": "strong",
       "i": 1,
@@ -21544,10 +21542,10 @@
         "v": "v"
       }
     },
-    "?"
+    " anwenden?"
   ],
   "935d017635f76c12": "Wird gesendet...",
-  "776a2813993286e1": ["Inspect run ", ["runId"]],
+  "776a2813993286e1": ["Lauf ", ["runId"], " untersuchen"],
   "c2939cafa691cae4": "Starte oder verbinde den t3-flow-Daemon erneut, um ausstehende Genehmigungen und Lauffehler anzuzeigen.",
   "3df77c20ef04f463": "Warteschlange für ausstehende Aktionen konnte nicht geladen werden",
   "2677495a56fe2bd2": "Alles erledigt",
@@ -21561,8 +21559,8 @@
       "count",
       "plural",
       {
-        "one": ["Cleared ", ["count"], " cooldown"],
-        "other": ["Cleared ", ["count"], " cooldowns"]
+        "one": [["count"], " Cooldown zurückgesetzt"],
+        "other": [["count"], " Cooldowns zurückgesetzt"]
       }
     ]
   ],
@@ -21583,8 +21581,7 @@
   "00c2f5b7c2838e50": "Provider-Abklingzeit zurücksetzen?",
   "6162171e0f101289": "Dadurch werden alle aktiven Provider- und Modell-Abklingzeiten entfernt, sodass sie sofort wieder geplant werden können.",
   "edfa27287e6eb4fe": [
-    "Clear cooldown for",
-    " ",
+    "Cooldown für ",
     {
       "t": "span",
       "i": 1,
@@ -21601,7 +21598,7 @@
         }
       ]
     },
-    "?"
+    " zurücksetzen?"
   ],
   "c6c7ed624dcef989": "Wird zurückgesetzt...",
   "ce9f245fe6d4605e": "Workflow-DAG",
@@ -21627,17 +21624,17 @@
   "9e5c1b36082b8bd9": "Für diesen Knoten ist noch kein Git-Diff verfügbar.",
   "d82aa5b5249e33fd": "Diff gekürzt",
   "2b6798490abd68ee": [
-    "Total diff size is ",
+    "Die gesamte Diff-Größe beträgt ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes; displaying truncated patch."
+    " Bytes; es wird ein gekürzter Patch angezeigt."
   ],
   "fc7969e0c9b34a1e": "Binär",
   "b05a9123b374cdb9": "Für diesen Knoten wurden keine Artefakte aufgezeichnet.",
   "b66ecd2fa3e78c24": [
-    "attempt #",
+    "Versuch #",
     {
       "i": 1,
       "v": "v"
@@ -21648,12 +21645,12 @@
   "f9cd6a71a4444b30": "Artefakt konnte nicht geladen werden",
   "592c10f7fa0a9f88": "Artefaktinhalt bei 256 KiB gekürzt",
   "16ed94af52680022": [
-    "Full artifact size is ",
+    "Die vollständige Artefaktgröße beträgt ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes."
+    " Bytes."
   ],
   "eacf5f04e84e3310": "Knoten konnte nicht geladen werden",
   "b02eb8c55a2f9ca8": "Knoten abbrechen",
@@ -21667,18 +21664,17 @@
   "3e631da6f7af08bd": "Fan-Out-Pläne",
   "726dff0a816b0145": "Noch keine Versuche aufgezeichnet.",
   "3b57f6ebde076836": [
-    "in ",
+    "Eingabe ",
     {
       "i": 1,
       "v": "v"
     },
-    " (cached",
-    " ",
+    " (im Cache ",
     {
       "i": 2,
       "v": "v"
     },
-    ") / out ",
+    ") / Ausgabe ",
     {
       "i": 3,
       "v": "v"
@@ -21690,8 +21686,7 @@
   "939c864c8d620c6b": "Knoten abbrechen?",
   "ee09c757f2307493": "Knoten erneut öffnen?",
   "c996a7275a1bbdfc": [
-    "Cancel node",
-    " ",
+    "Knoten ",
     {
       "t": "code",
       "i": 1,
@@ -21700,12 +21695,10 @@
         "v": "v"
       }
     },
-    " ",
-    "and stop any running attempts?"
+    " abbrechen und alle laufenden Versuche stoppen?"
   ],
   "eb3738752f2f2ea2": [
-    "Reopen node",
-    " ",
+    "Knoten ",
     {
       "t": "code",
       "i": 1,
@@ -21714,7 +21707,7 @@
         "v": "v"
       }
     },
-    "? Downstream accepted nodes may become stale."
+    " erneut öffnen? Nachgelagerte akzeptierte Knoten können veralten."
   ],
   "eb6d02b39de76b52": "Flow-Genehmigung erforderlich",
   "a81711f4d43135a7": "Flow-Lauffehler",
@@ -21774,8 +21767,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " pending approval"],
-        "other": [["count"], " pending approvals"]
+        "one": [["count"], " ausstehende Genehmigung"],
+        "other": [["count"], " ausstehende Genehmigungen"]
       }
     ]
   ],
@@ -21795,8 +21788,7 @@
   "f06b48e31c36e33e": "Letzter Daemon-Lauffehler",
   "37b85be12f51175a": "Flow-Lauf abbrechen?",
   "21452934ec911773": [
-    "Stop all running attempts for",
-    " ",
+    "Alle laufenden Versuche für ",
     {
       "t": "code",
       "i": 1,
@@ -21805,8 +21797,7 @@
         "v": "v"
       }
     },
-    " ",
-    "and mark this run as cancelled?"
+    " stoppen und diesen Lauf als abgebrochen markieren?"
   ],
   "6ae29e473b55fdb2": "Weiterlaufen lassen",
   "e2a424d983dd2337": "Wird abgebrochen...",
@@ -21817,15 +21808,15 @@
       "count",
       "plural",
       {
-        "one": [["count"], " event"],
-        "other": [["count"], " events"]
+        "one": [["count"], " Ereignis"],
+        "other": [["count"], " Ereignisse"]
       }
     ]
   ],
   "38667019d0dd761f": "Limit für Live-Ereignisstreams erreicht",
   "9e6855c4f093ac12": "Auf diesem Daemon sind zu viele aktive Ereignisstreams geöffnet (max. 8). Schließe ein anderes Live-Protokoll, um diesen Lauf zu streamen.",
   "74a09ee27105b7c2": [
-    "Stream resynchronized (",
+    "Stream neu synchronisiert (",
     {
       "i": 1,
       "v": "v"
@@ -21834,12 +21825,12 @@
   ],
   "3bc7e2f34a785f9d": "Ereignisse wurden nach einer Stream-Verzögerung oder Neuverbindung neu synchronisiert.",
   "441024b8f4552636": [
-    "Showing the latest ",
+    "Es werden die letzten ",
     {
       "i": 1,
       "v": "v"
     },
-    " buffered events."
+    " gepufferten Ereignisse angezeigt."
   ],
   "45daba914c28e0da": "Warten auf Lauf-Ereignisse...",
   "6741addfeb3a31d9": "Keine Ereignisse entsprechen diesem Filter.",
@@ -21853,16 +21844,16 @@
   "8a0136b08bef3cba": "Gewinner auswählen",
   "0d044d4bfde74082": "Kein Diff verfügbar.",
   "a65a46e7aba0ff7a": [
-    "Patch truncated (total ",
+    "Patch gekürzt (insgesamt ",
     {
       "i": 1,
       "v": "v"
     },
-    " bytes)."
+    " Bytes)."
   ],
   "18053178da811c6d": "Variantenvergleich konnte nicht geladen werden",
   "c0a240668c94061f": [
-    "Selected winner: ",
+    "Gewinner ausgewählt: ",
     {
       "i": 1,
       "v": "v"
@@ -21875,8 +21866,6 @@
   "94408f36e3eea831": "Vorzeitige Auswahl zulassen, bevor alle Varianten abgeschlossen sind",
   "ca742a265bef1f15": "Gewinnerauswahl bestätigen",
   "0f0c32d3f2ae7cfc": [
-    "Select",
-    " ",
     {
       "t": "strong",
       "i": 1,
@@ -21885,8 +21874,7 @@
         "v": "v"
       }
     },
-    " ",
-    "as the winning implementation for this selector?"
+    " als Gewinner-Implementierung für diesen Selektor auswählen?"
   ],
   "68525bc52ff61896": "Wird ausgewählt...",
   "52af672d65aa058e": "Gewinner bestätigen",
@@ -21901,8 +21889,8 @@
       "count",
       "plural",
       {
-        "one": [["count"], " node"],
-        "other": [["count"], " nodes"]
+        "one": [["count"], " Knoten"],
+        "other": [["count"], " Knoten"]
       }
     ]
   ],
@@ -21941,11 +21929,11 @@
   "1e8c8355c29b73b8": "Ausführung sofort starten",
   "d767248f5efc3505": "Wird gestartet...",
   "c881c18cc4d606c4": [
-    "Start ",
     {
       "i": 1,
       "v": "v"
-    }
+    },
+    " starten"
   ],
   "f6c518449a48ca68": "Lauf starten",
   "aed147971ae54e39": "Kopieren fehlgeschlagen",
