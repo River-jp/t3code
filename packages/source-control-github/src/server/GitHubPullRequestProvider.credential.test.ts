@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import { layerFixed as projectAccountFixed } from "./ProjectGitHubAccount.testing.ts";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 
 import * as GitHubCredentials from "./GitHubCredentials.ts";
@@ -127,6 +128,7 @@ it.effect("keeps branch deletion on the credential that passed source repository
               Layer.provideMerge(SourceControlRateLimit.layer),
             ),
           ),
+          Layer.provideMerge(projectAccountFixed()),
           Layer.provide(TestSourceControlHost.layer()),
           Layer.provide(NodeServices.layer),
         ),

@@ -19,6 +19,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as GitHubAppAccess from "../src/server/GitHubAppAccess.ts";
 import * as GitHubPullRequestApi from "../src/server/GitHubPullRequestApi.ts";
+import * as ProjectGitHubAccount from "../src/server/ProjectGitHubAccount.ts";
 import * as GitHubPullRequestProvider from "../src/server/GitHubPullRequestProvider.ts";
 import * as GitHubRest from "../src/server/GitHubRest.ts";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
@@ -119,6 +120,7 @@ const services = GitHubPullRequestApi.layer.pipe(
   Layer.provideMerge(GitHubRest.layerWithDependencies),
   Layer.provideMerge(SourceControlRateLimit.layer),
   Layer.provideMerge(measuredHttp),
+  Layer.provideMerge(ProjectGitHubAccount.layer),
   Layer.provideMerge(sourceControlHost),
   Layer.provideMerge(FeatureFlags.layer),
 );

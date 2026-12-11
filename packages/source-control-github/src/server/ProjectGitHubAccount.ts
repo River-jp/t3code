@@ -5,6 +5,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 export const PROJECT_GITHUB_ACCOUNT_CONFIG_KEY = "t3code.githubAccount";
@@ -44,6 +45,8 @@ export class ProjectGitHubAccountUnreadableError extends Schema.TaggedError<Proj
     }
   }
 }
+
+export const isProjectGitHubAccountUnreadableError = Schema.is(ProjectGitHubAccountUnreadableError);
 
 export class ProjectGitHubAccountResolver extends Context.Service<
   ProjectGitHubAccountResolver,
@@ -91,6 +94,17 @@ export const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(ProjectGitHubAccountResolver, make);
 
+// The server builds one resolver for its own readers; a driver built under it must share that cache,
+// or invalidating one would leave the other serving the old account.
+export const layerInheritingServer = Layer.effect(
+  ProjectGitHubAccountResolver,
+  Effect.serviceOption(ProjectGitHubAccountResolver).pipe(
+    Effect.flatMap((inherited) =>
+      Option.isSome(inherited) ? Effect.succeed(inherited.value) : make,
+    ),
+  ),
+);
+
 export const withProjectGitHubAccount =
   (cwd: string) =>
   <A, E, R>(self: Effect.Effect<A, E, R>) =>
@@ -107,3 +121,12 @@ export const withProjectGitHubAccount =
 
 export const withHostLevelGitHubAccount = <A, E, R>(self: Effect.Effect<A, E, R>) =>
   Effect.provideService(self, ProjectGitHubAccount, { _tag: "Resolved", account: null });
+
+export const makeProjectScope = Effect.gen(function* () {
+  const resolver = yield* ProjectGitHubAccountResolver;
+  return (cwd: string) =>
+    <A, E, R>(self: Effect.Effect<A, E, R>) =>
+      withProjectGitHubAccount(cwd)(self).pipe(
+        Effect.provideService(ProjectGitHubAccountResolver, resolver),
+      );
+});

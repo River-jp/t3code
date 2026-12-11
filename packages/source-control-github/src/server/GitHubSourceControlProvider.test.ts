@@ -22,6 +22,7 @@ import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubQuota from "./GitHubQuota.ts";
 import { parseGitHubAuthStatus } from "./gitHubAuthStatus.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
 import * as GitHubSourceControlProvider from "./GitHubSourceControlProvider.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 
@@ -166,9 +167,11 @@ function harness(input: {
   readonly resolved?: string;
   readonly gitFailure?: unknown;
   readonly originUrls?: string;
+  readonly projectAccount?: string;
 }) {
   const git: Array<readonly [string, unknown]> = [];
   const graphqlCalls: Array<GraphQlCall> = [];
+  const projectCredentialReads: Array<string> = [];
   const record =
     <A>(name: string, value: A) =>
     (args: unknown) =>
@@ -201,6 +204,12 @@ function harness(input: {
         ? Effect.succeed([...(input.localBranches ?? [])])
         : Effect.fail(input.gitFailure as never),
     resolveCommit: () => Effect.succeed({ commitSha: "abc123" }),
+    ...(input.projectAccount === undefined
+      ? {}
+      : {
+          probeWorkTree: () => Effect.succeed({ _tag: "Repository", atRoot: true } as const),
+          readLocalConfigValue: () => Effect.succeed(input.projectAccount ?? null),
+        }),
   };
   const host = TestSourceControlHost.layer({
     git: hostGit,
@@ -233,11 +242,14 @@ function harness(input: {
               })),
           saved: () => Effect.succeedNone,
           forProjectAccount: (host, account) =>
-            Effect.succeed({
-              host,
-              token: Redacted.make(`token-for-${account}`),
-              source: "gh" as const,
-              fingerprint: `${host}:token-for-${account}`,
+            Effect.sync(() => {
+              projectCredentialReads.push(`${host}:${account}`);
+              return {
+                host,
+                token: Redacted.make(`token-for-${account}`),
+                source: "gh" as const,
+                fingerprint: `${host}:token-for-${account}`,
+              };
             }),
           fingerprint: (host, token) => Effect.succeed(`${host}:${token}`),
           invalidate: () => Effect.void,
@@ -250,13 +262,14 @@ function harness(input: {
   );
   const layer = Layer.mergeAll(
     host,
+    ProjectGitHubAccount.layer.pipe(Layer.provide(host)),
     appSignedOut,
     Layer.mock(GitHubRest.GitHubRest)(input.api ?? {}),
     policy,
     Layer.succeed(HttpClient.HttpClient, graphQlHttp(graphql, graphqlCalls)),
     NodeServices.layer,
   );
-  return { layer, git, graphqlCalls };
+  return { layer, git, graphqlCalls, projectCredentialReads };
 }
 
 const makeProvider = (api: Partial<GitHubRest.GitHubRest["Service"]>) =>
@@ -1430,3 +1443,88 @@ it.effect(
     );
   },
 );
+
+describe("GitHubSourceControlProvider project account", () => {
+  const seenAccount = Effect.map(
+    Effect.service(ProjectGitHubAccount.ProjectGitHubAccount),
+    (state) => ProjectGitHubAccount.effectiveAccount(state),
+  );
+
+  it.effect("reads a pull request with the account in the checkout's git config", () => {
+    const { layer, projectCredentialReads } = harness({
+      remotes: remotesOutput(["origin", "git@github.com:acme/web.git"]),
+      graphql: () => ({ pullRequest: node(42, "feature") }),
+      projectAccount: "x",
+    });
+    return Effect.gen(function* () {
+      const gh = yield* GitHubSourceControlProvider.make;
+      yield* gh.getChangeRequest({ cwd: "/repo", reference: "#42" });
+      assert.deepStrictEqual(projectCredentialReads, ["github.com:x"]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("uses the host-level credential when the checkout names no account", () => {
+    const { layer, projectCredentialReads } = harness({
+      remotes: remotesOutput(["origin", "git@github.com:acme/web.git"]),
+      graphql: () => ({ pullRequest: node(42, "feature") }),
+    });
+    return Effect.gen(function* () {
+      const gh = yield* GitHubSourceControlProvider.make;
+      yield* gh.getChangeRequest({ cwd: "/repo", reference: "#42" });
+      assert.deepStrictEqual(projectCredentialReads, []);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("runs create and default-branch reads under the checkout's account", () => {
+    const seen: Array<string | null> = [];
+    const { layer } = harness({
+      remotes: remotesOutput(["origin", "git@github.com:acme/web.git"]),
+      projectAccount: "x",
+      api: {
+        rest: (input) =>
+          seenAccount.pipe(
+            Effect.map((account) => {
+              seen.push(account);
+              return input.method === "POST"
+                ? restResponse({ number: 1 }, 201)
+                : restResponse({
+                    full_name: "acme/web",
+                    html_url: "https://github.com/acme/web",
+                    ssh_url: "git@github.com:acme/web.git",
+                    default_branch: "main",
+                  });
+            }),
+          ),
+      },
+    });
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const bodyFile = yield* fs.makeTempFileScoped({ suffix: ".md" });
+      yield* fs.writeFileString(bodyFile, "Body");
+      const gh = yield* GitHubSourceControlProvider.make;
+      yield* gh.createChangeRequest({
+        cwd: "/repo",
+        baseRefName: "main",
+        headSelector: "me:feature",
+        title: "Title",
+        bodyFile,
+      });
+      yield* gh.getDefaultBranch({ cwd: "/repo" });
+      assert.deepStrictEqual(seen, ["x", "x"]);
+    }).pipe(Effect.provide(Layer.merge(layer, NodeServices.layer)));
+  });
+
+  it.effect("fails closed when the checkout's account cannot be read", () => {
+    const { layer, projectCredentialReads } = harness({
+      remotes: remotesOutput(["origin", "git@github.com:acme/web.git"]),
+      graphql: () => ({ pullRequest: node(42, "feature") }),
+      projectAccount: "bad name",
+    });
+    return Effect.gen(function* () {
+      const gh = yield* GitHubSourceControlProvider.make;
+      const error = yield* Effect.flip(gh.getChangeRequest({ cwd: "/repo", reference: "#42" }));
+      assert.include(error.detail, "not a valid login");
+      assert.deepStrictEqual(projectCredentialReads, []);
+    }).pipe(Effect.provide(layer));
+  });
+});

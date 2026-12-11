@@ -20,6 +20,10 @@ import {
   type SourceControlCloneRepositoryInput,
 } from "@t3tools/contracts";
 
+import {
+  ProjectGitHubAccount,
+  type ProjectGitHubAccountState,
+} from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as ServerConfig from "../config.ts";
 import type { GitCloneProgressLine } from "../project/gitCloneProgress.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -1102,6 +1106,36 @@ it.effect("publish succeeds with status remote_added when the local repo has no 
               };
             }),
         },
+      }),
+    ),
+  );
+});
+
+it.effect("looks a repository up with the host-level GitHub account, not the project's", () => {
+  let seen: ProjectGitHubAccountState | undefined;
+  return Effect.gen(function* () {
+    const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+    yield* service
+      .lookupRepository({
+        provider: SourceControlProviderKind.make("github"),
+        repository: "octocat/t3code",
+      })
+      .pipe(Effect.provideService(ProjectGitHubAccount, { _tag: "Resolved", account: "x" }));
+    assert.deepStrictEqual(seen, { _tag: "Resolved", account: null });
+  }).pipe(
+    Effect.provide(
+      layer({
+        provider: makeProvider({
+          getRepositoryCloneUrls: () =>
+            Effect.service(ProjectGitHubAccount).pipe(
+              Effect.tap((state) =>
+                Effect.sync(() => {
+                  seen = state;
+                }),
+              ),
+              Effect.as(CLONE_URLS),
+            ),
+        }),
       }),
     ),
   );

@@ -14,6 +14,7 @@ import * as SourceControlHost from "@t3tools/source-control-core/server/SourceCo
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubRest from "./GitHubRest.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
 import * as GitHubSourceControlProvider from "./GitHubSourceControlProvider.ts";
 
 const unknownContext = (baseUrl: string) => ({
@@ -207,4 +208,33 @@ it.effect.each([
     );
     assert.include(Option.getOrThrow(item.auth.detail), scenario.detail);
   }),
+);
+
+it.effect(
+  "judges a custom-host remote by the host's credential even inside a project's account",
+  () =>
+    Effect.gen(function* () {
+      const seen: Array<string | null> = [];
+      const discovery = yield* makeDiscovery((host) =>
+        Effect.service(ProjectGitHubAccount.ProjectGitHubAccount).pipe(
+          Effect.map((state) => {
+            seen.push(ProjectGitHubAccount.effectiveAccount(state));
+            return { token: Redacted.make("token"), fingerprint: `${host}:fingerprint` };
+          }),
+        ),
+      );
+      if (discovery.type !== "managed-cli") return assert.fail("expected a managed CLI");
+      yield* discovery
+        .refineUnknownRemote({
+          cwd: "/repo",
+          context: unknownContext("https://code.example.test"),
+        })
+        .pipe(
+          Effect.provideService(ProjectGitHubAccount.ProjectGitHubAccount, {
+            _tag: "Resolved",
+            account: "x",
+          }),
+        );
+      assert.deepStrictEqual(seen, [null]);
+    }),
 );

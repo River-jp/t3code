@@ -1,9 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
-import { SourceControlProviderKind, type PullRequestReaction } from "@t3tools/contracts";
+import {
+  GitCommandError,
+  SourceControlProviderKind,
+  type PullRequestReaction,
+} from "@t3tools/contracts";
+import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -12,8 +18,16 @@ import type {
   GitHubPullRequestCore,
   GitHubPullRequestSearchItem,
 } from "./gitHubPullRequestJson.ts";
-import { gitHubViewerPermissions, loginAvatarUrl, make } from "./GitHubPullRequestProvider.ts";
+import {
+  gitHubViewerPermissions,
+  loginAvatarUrl,
+  make as makeProvider,
+} from "./GitHubPullRequestProvider.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
+import { layerFixed as projectAccountFixed } from "./ProjectGitHubAccount.testing.ts";
 import type { GitHubReviewThreadComments } from "./gitHubPullRequestJson.ts";
+
+const make = makeProvider.pipe(Effect.provide(projectAccountFixed()));
 
 const coreFields = {
   maintainerCanModify: true,
@@ -1201,4 +1215,139 @@ describe("listChangeRequestsAcross", () => {
       expect(checks).toEqual(["acme/docs", "acme/docs"]);
     }),
   );
+});
+
+describe("GitHubPullRequestProvider project account", () => {
+  const accountLayer = (read: Effect.Effect<string | null, GitCommandError>) =>
+    ProjectGitHubAccount.layer.pipe(
+      Layer.provide(
+        TestSourceControlHost.layer({
+          git: {
+            probeWorkTree: () => Effect.succeed({ _tag: "Repository", atRoot: true }),
+            readLocalConfigValue: () => read,
+          },
+        }),
+      ),
+    );
+
+  const accountSeenBy = Effect.map(
+    Effect.service(ProjectGitHubAccount.ProjectGitHubAccount),
+    ProjectGitHubAccount.effectiveAccount,
+  );
+
+  const provide = (
+    read: Effect.Effect<string | null, GitCommandError>,
+    api: Partial<GitHubPullRequestApi.GitHubPullRequestApi["Service"]>,
+  ) =>
+    makeProvider.pipe(
+      Effect.provide(
+        Layer.merge(Layer.mock(GitHubPullRequestApi.GitHubPullRequestApi)(api), accountLayer(read)),
+      ),
+    );
+
+  it.effect("runs a read under the checkout's account", () =>
+    Effect.gen(function* () {
+      const seen: Array<string | null> = [];
+      const provider = yield* provide(Effect.succeed("x"), {
+        getViewerLogin: () =>
+          accountSeenBy.pipe(
+            Effect.tap((account) => Effect.sync(() => seen.push(account))),
+            Effect.as("viewer"),
+          ),
+      });
+      expect(yield* provider.getViewer({ cwd: "/w", host: "github.com" })).toBe("viewer");
+      expect(seen).toEqual(["x"]);
+    }),
+  );
+
+  it.effect("keeps an account the caller already resolved instead of reading it again", () =>
+    Effect.gen(function* () {
+      const seen: Array<string | null> = [];
+      const provider = yield* provide(Effect.succeed("x"), {
+        getViewerLogin: () =>
+          accountSeenBy.pipe(
+            Effect.tap((account) => Effect.sync(() => seen.push(account))),
+            Effect.as("viewer"),
+          ),
+      });
+      yield* provider.getViewer({ cwd: "/w", host: "github.com" }).pipe(
+        Effect.provideService(ProjectGitHubAccount.ProjectGitHubAccount, {
+          _tag: "Resolved",
+          account: "y",
+        }),
+      );
+      expect(seen).toEqual(["y"]);
+    }),
+  );
+
+  it.effect("fails with the unreadable account instead of reading as the host", () =>
+    Effect.gen(function* () {
+      let reads = 0;
+      const provider = yield* provide(Effect.succeed("bad name"), {
+        getViewerLogin: () => Effect.sync(() => ++reads).pipe(Effect.as("viewer")),
+      });
+      const error = yield* provider.getViewer({ cwd: "/w", host: "github.com" }).pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "PullRequestProviderError", operation: "getViewer" });
+      expect(reads).toBe(0);
+    }),
+  );
+
+  describe("changeRequestEvents", () => {
+    const input = { cwd: "/w", repository: "acme/web", host: "github.com", number: 1 };
+    const subscribe = (read: Effect.Effect<string | null, GitCommandError>) =>
+      Effect.gen(function* () {
+        let subscriptions = 0;
+        const provider = yield* provide(read, {
+          pullRequestEvents: () => {
+            subscriptions += 1;
+            return Stream.make(undefined);
+          },
+        });
+        yield* Stream.runCollect(provider.changeRequestEvents!(input));
+        return subscriptions;
+      });
+
+    it.effect("subscribes when the checkout names no account", () =>
+      Effect.gen(function* () {
+        expect(yield* subscribe(Effect.succeed(null))).toBe(1);
+      }),
+    );
+
+    it.effect("leaves a checkout with an account to polling", () =>
+      Effect.gen(function* () {
+        expect(yield* subscribe(Effect.succeed("x"))).toBe(0);
+      }),
+    );
+
+    it.effect("does not subscribe when the account cannot be read", () =>
+      Effect.gen(function* () {
+        const failure = new GitCommandError({
+          operation: "readLocalConfigValue",
+          command: "git",
+          cwd: "/w",
+          detail: "dubious ownership",
+        });
+        expect(yield* subscribe(Effect.fail(failure))).toBe(0);
+      }),
+    );
+
+    it.effect("follows an account the caller already resolved", () =>
+      Effect.gen(function* () {
+        let subscriptions = 0;
+        const provider = yield* provide(Effect.succeed("x"), {
+          pullRequestEvents: () => {
+            subscriptions += 1;
+            return Stream.make(undefined);
+          },
+        });
+        yield* Stream.runCollect(provider.changeRequestEvents!(input)).pipe(
+          Effect.provideService(ProjectGitHubAccount.ProjectGitHubAccount, {
+            _tag: "Resolved",
+            account: null,
+          }),
+        );
+        expect(subscriptions).toBe(1);
+      }),
+    );
+  });
 });

@@ -36,6 +36,11 @@ import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubChangeRequestTemplate from "./gitHubChangeRequestTemplate.ts";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import {
+  makeProjectScope,
+  isProjectGitHubAccountUnreadableError,
+  withHostLevelGitHubAccount,
+} from "./ProjectGitHubAccount.ts";
+import {
   normalizeGitHubPullRequestRecord,
   type NormalizedGitHubPullRequestRecord,
 } from "./gitHubPullRequests.ts";
@@ -313,7 +318,7 @@ export const makeDiscovery = Effect.gen(function* () {
           ...accounts,
         },
       } satisfies SourceControlProviderDiscoveryItem);
-    }),
+    }, withHostLevelGitHubAccount),
     // Claim disabled hosts so errors identify the setting.
     refineUnknownRemote: ({ context }) => {
       const url = URL.parse(context.provider.baseUrl);
@@ -321,6 +326,7 @@ export const makeDiscovery = Effect.gen(function* () {
       const host = gitHubApiHostForRemote(context.remoteUrl) ?? url.host;
       // A timeout or keyring failure propagates: the registry does not keep that answer.
       return api.credential(host).pipe(
+        withHostLevelGitHubAccount,
         Effect.as(true),
         Effect.catchTags({
           GitHubCliMissingError: () => Effect.succeed(false),
@@ -374,7 +380,7 @@ const refineRepositoryIdentity: NonNullable<
       remoteName: identity.locator.remoteName,
       remoteUrl: identity.locator.remoteUrl,
     },
-  });
+  }).pipe(withHostLevelGitHubAccount);
   return context?.provider.kind === "github"
     ? { ...identity, provider: SourceControlProviderKind.make("github") }
     : identity;
@@ -572,6 +578,15 @@ export const make = Effect.gen(function* () {
   const environment = yield* HostProcess.Environment;
   const git = sourceControlHost.git;
   const fileSystem = yield* FileSystem.FileSystem;
+  const projectScope = yield* makeProjectScope;
+  const inProject =
+    (cwd: string) =>
+    <A, E, R>(self: Effect.Effect<A, E, R>) =>
+      projectScope(cwd)(self).pipe(
+        Effect.mapError((error) =>
+          isProjectGitHubAccountUnreadableError(error) ? failure(error.message, error) : error,
+        ),
+      );
 
   const gitRead = (cwd: string, args: ReadonlyArray<string>) =>
     process.run({
@@ -825,11 +840,12 @@ export const make = Effect.gen(function* () {
       timeToLive: (exit) => (Exit.isSuccess(exit) ? REPOSITORY_ID_TTL : REPOSITORY_ID_FAILURE_TTL),
     },
   );
-  const sameRepository = (host: string, left: string, right: string) =>
+  const sameRepository = (cwd: string, host: string, left: string, right: string) =>
     Effect.all([
       Cache.get(repositoryIds, `${host}/${left}`),
       Cache.get(repositoryIds, `${host}/${right}`),
     ]).pipe(
+      projectScope(cwd),
       Effect.map(([a, b]) => a === b),
       Effect.orElseSucceed(() => false),
     );
@@ -1102,7 +1118,7 @@ export const make = Effect.gen(function* () {
             return false;
           }
           const selected = `${owner}/${name}`.toLowerCase();
-          return selected === target || (yield* sameRepository(host, selected, target));
+          return selected === target || (yield* sameRepository(cwd, host, selected, target));
         }
         const { locator } = resolveGitHubRepository({
           ...(yield* readRemotes(cwd)),
@@ -1134,7 +1150,20 @@ export const make = Effect.gen(function* () {
         input.url.pathname,
       );
       if (!match) return undefined;
-      return readLinkSubject(input, `repos/${match[1]}/${match[2]}/issues/${match[3]}`);
+      return readLinkSubject(input, `repos/${match[1]}/${match[2]}/issues/${match[3]}`).pipe(
+        projectScope(input.cwd),
+        Effect.catchTag("ProjectGitHubAccountUnreadableError", (cause) =>
+          Effect.fail(
+            new SourceControlProviderError({
+              provider: SourceControlProviderKind.make("github"),
+              operation: "resolveLink",
+              cwd: input.cwd,
+              detail: "The linked subject could not be read.",
+              cause,
+            }),
+          ),
+        ),
+      );
     },
     listChangeRequests: Effect.fn("GitHubSourceControlProvider.listChangeRequests")(
       function (input) {
@@ -1154,6 +1183,7 @@ export const make = Effect.gen(function* () {
             }),
           ),
           Effect.map((records) => records.map(toChangeRequest)),
+          inProject(input.cwd),
           Effect.mapError(
             providerError("listChangeRequests", input.cwd, { reference: input.headSelector }),
           ),
@@ -1163,6 +1193,7 @@ export const make = Effect.gen(function* () {
     getChangeRequest: Effect.fn("GitHubSourceControlProvider.getChangeRequest")(function (input) {
       return readPullRequest({ ...input, host: contextHost(input.context) }).pipe(
         Effect.map(toChangeRequest),
+        inProject(input.cwd),
         Effect.mapError(
           providerError("getChangeRequest", input.cwd, { reference: input.reference }),
         ),
@@ -1198,6 +1229,7 @@ export const make = Effect.gen(function* () {
       },
       (effect, input) =>
         effect.pipe(
+          inProject(input.cwd),
           Effect.mapError(
             providerError("createChangeRequest", input.cwd, { reference: input.headSelector }),
           ),
@@ -1246,6 +1278,7 @@ export const make = Effect.gen(function* () {
       },
       (effect, input) =>
         effect.pipe(
+          inProject(input.cwd),
           Effect.mapError(
             providerError("getRepositoryCloneUrls", input.cwd, {
               repository: input.repository,
@@ -1284,6 +1317,7 @@ export const make = Effect.gen(function* () {
       },
       (effect, input) =>
         effect.pipe(
+          inProject(input.cwd),
           Effect.mapError(
             providerError("createRepository", input.cwd, { repository: input.repository }),
           ),
@@ -1300,11 +1334,16 @@ export const make = Effect.gen(function* () {
         const branch = trimAsciiWhitespace(repository.default_branch ?? "");
         return branch.length > 0 ? branch : null;
       },
-      (effect, input) => effect.pipe(Effect.mapError(providerError("getDefaultBranch", input.cwd))),
+      (effect, input) =>
+        effect.pipe(
+          inProject(input.cwd),
+          Effect.mapError(providerError("getDefaultBranch", input.cwd)),
+        ),
     ),
     checkoutChangeRequest: Effect.fn("GitHubSourceControlProvider.checkoutChangeRequest")(
       function (input) {
         return checkoutPullRequest(input).pipe(
+          inProject(input.cwd),
           Effect.mapError(
             providerError("checkoutChangeRequest", input.cwd, { reference: input.reference }),
           ),

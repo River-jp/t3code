@@ -2,6 +2,7 @@ import type {
   SourceControlDriver,
   SourceControlDriverInstance,
 } from "@t3tools/source-control-core/server/driver";
+import * as ProjectGitHubAccount from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Context from "effect/Context";
@@ -39,6 +40,7 @@ const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(SourceControlDrivers, make).pipe(
+  Layer.provideMerge(ProjectGitHubAccount.layer),
   Layer.provideMerge(ServerSourceControlHost.layer),
   Layer.provideMerge(SourceControlRateLimit.layer),
 );

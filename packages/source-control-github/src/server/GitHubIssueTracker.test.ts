@@ -8,6 +8,9 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import { IssueTemplateList } from "@t3tools/contracts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
+import { layerFixed as projectAccountFixed } from "./ProjectGitHubAccount.testing.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
+import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubQuota from "./GitHubQuota.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -151,6 +154,7 @@ const decodeVariables = Schema.decodeUnknownSync(
 
 function transport(httpClient: HttpClient.HttpClient) {
   return GitHubRest.layer.pipe(
+    Layer.provideMerge(projectAccountFixed()),
     Layer.provideMerge(
       Layer.mergeAll(
         GitHubQuota.layer,
@@ -909,6 +913,96 @@ Redact secrets before uploading.`);
           url: "https://github.com/acme/web/pull/50",
         },
       });
+    }),
+  );
+});
+
+describe("GitHubIssueTracker project account", () => {
+  const accountedTracker = (read: Effect.Effect<string | null>, tokens: Array<string>) =>
+    GitHubIssueTracker.make.pipe(
+      Effect.provide(
+        GitHubRest.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              GitHubQuota.layer,
+              SourceControlRateLimit.layer,
+              Layer.mock(GitHubCredentials.GitHubCredentials)({
+                saved: () => Effect.succeedNone,
+                get: (host) =>
+                  Effect.succeed({
+                    host,
+                    token: Redacted.make("host-token"),
+                    source: "gh" as const,
+                    fingerprint: "host",
+                  }),
+                forProjectAccount: (host, account) =>
+                  Effect.succeed({
+                    host,
+                    token: Redacted.make(`token-for-${account}`),
+                    source: "gh" as const,
+                    fingerprint: `project-${account}`,
+                  }),
+              }),
+              Layer.mock(GitHubAppSignIn.GitHubAppSignIn)({
+                enabled: false,
+                token: () => Effect.succeedNone,
+                invalidate: () => Effect.void,
+              }),
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((request) =>
+                  Effect.sync(() => {
+                    tokens.push(request.headers["authorization"] ?? "");
+                    return HttpClientResponse.fromWeb(
+                      request,
+                      new Response(JSON.stringify({ data: { viewer: { login: "octocat" } } }), {
+                        headers: { "content-type": "application/json" },
+                      }),
+                    );
+                  }),
+                ),
+              ),
+              ProjectGitHubAccount.layer.pipe(
+                Layer.provide(
+                  TestSourceControlHost.layer({
+                    git: {
+                      probeWorkTree: () => Effect.succeed({ _tag: "Repository", atRoot: true }),
+                      readLocalConfigValue: () => read,
+                    },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+  it.effect("reads with the checkout's account", () =>
+    Effect.gen(function* () {
+      const tokens: Array<string> = [];
+      const api = yield* accountedTracker(Effect.succeed("x"), tokens);
+      expect(yield* api.getViewer({ cwd: "/w", host: "github.com" })).toBe("octocat");
+      expect(tokens).toEqual(["Bearer token-for-x"]);
+    }),
+  );
+
+  it.effect("reads with the host credential when the checkout names no account", () =>
+    Effect.gen(function* () {
+      const tokens: Array<string> = [];
+      const api = yield* accountedTracker(Effect.succeed(null), tokens);
+      yield* api.getViewer({ cwd: "/w", host: "github.com" });
+      expect(tokens).toEqual(["Bearer host-token"]);
+    }),
+  );
+
+  it.effect("fails without sending a request when the account cannot be read", () =>
+    Effect.gen(function* () {
+      const tokens: Array<string> = [];
+      const api = yield* accountedTracker(Effect.succeed("not a login"), tokens);
+      const error = yield* api.getViewer({ cwd: "/w", host: "github.com" }).pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "IssueTrackerError", operation: "getViewer" });
+      expect(tokens).toEqual([]);
     }),
   );
 });
