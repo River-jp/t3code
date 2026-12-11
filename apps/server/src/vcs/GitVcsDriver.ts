@@ -42,6 +42,7 @@ import {
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
 import { isMissingExecutable } from "@t3tools/source-control-core/server/discovery";
+import type { WorkTreeProbe } from "@t3tools/source-control-core/server/SourceControlHost";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { quoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import {
@@ -502,6 +503,11 @@ export class GitVcsDriver extends Context.Service<
       cwd: string,
       key: string,
     ) => Effect.Effect<string | null, GitCommandError>;
+    readonly readLocalConfigValue: (
+      cwd: string,
+      key: string,
+    ) => Effect.Effect<string | null, GitCommandError>;
+    readonly probeWorkTree: (cwd: string) => Effect.Effect<WorkTreeProbe, GitCommandError>;
     /**
      * The branch, named as on the host, that T3 recorded `branch` was cut from. Null when none
      * was recorded.
@@ -587,6 +593,10 @@ export class GitVcsDriver extends Context.Service<
     readonly writeConfigValue: (
       input: GitWriteConfigValueInput,
     ) => Effect.Effect<void, GitCommandError>;
+    readonly unsetLocalConfigValue: (input: {
+      readonly cwd: string;
+      readonly key: string;
+    }) => Effect.Effect<void, GitCommandError>;
     readonly removeWorktree: (
       input: VcsRemoveWorktreeInput & { readonly allowUntracked?: boolean },
     ) => Effect.Effect<void, GitCommandError>;
