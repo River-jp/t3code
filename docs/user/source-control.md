@@ -21,6 +21,10 @@ Install Git and authenticate on the machine running your T3 Code server (for rem
 
 > Note: With several `gt` servers and no `fj` login, `owner/repo` and newly published repositories go to `gt`'s default server (`gt config set default_host https://your-server`). With several `gt` accounts on one server, pick one with `gt auth switch <user> --host https://your-server`. If an SSH remote uses a different host name than the server's web address, run `gt config set ssh_host <ssh-host> --host https://your-server`.
 
+### Choose a GitHub account per project
+
+When several `gh` accounts are signed in on a host, pick which one a project uses in that project's settings, under **GitHub account** (web and desktop). T3 Code also asks once when you add a project that has no choice yet. Pull requests, issues, and checks for that project then use the chosen account, and agents' GitHub reads and writes through T3 Code follow it. If that account is signed out of `gh`, the project's GitHub actions stop until you sign in again or choose another account. Git pushes and the terminal's own `gh` are not affected.
+
 ## Start, clone, or publish a project
 
 - **New project**: Run **New project** from the command palette (`Cmd/Ctrl+K`) or **Add Project** to initialize a new Git repo in `~/.t3/projects/<slug>` with a README, icon, and first commit (optionally creating a private GitHub repo).
