@@ -33,7 +33,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
 
-import { ACCESS_HINT_STAKES, GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
+import { ACCESS_HINT_STAKES, defaultGitHubHost, GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -1342,7 +1342,7 @@ export const make = Effect.gen(function* () {
         const viewer = locator === null ? null : yield* readViewerLogin(locator.host);
         const owner = locator?.owner ?? viewer;
         const name = locator?.name ?? input.repository.trim();
-        const host = locator?.host ?? (environment.GH_HOST?.trim().toLowerCase() || "github.com");
+        const host = locator?.host ?? defaultGitHubHost(environment);
         const isViewer = viewer !== null && owner?.toLowerCase() === viewer.toLowerCase();
         const response = yield* rest(
           {
@@ -1364,7 +1364,9 @@ export const make = Effect.gen(function* () {
       },
       (effect, input) =>
         effect.pipe(
-          inProject(input.cwd),
+          // The owner comes from the host-level account and git pushes with the system credential,
+          // so a project's own account must not own the new repository.
+          withHostLevelGitHubAccount,
           Effect.mapError(
             providerError("createRepository", input.cwd, { repository: input.repository }),
           ),
