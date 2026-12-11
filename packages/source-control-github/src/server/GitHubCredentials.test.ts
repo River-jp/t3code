@@ -152,6 +152,69 @@ describe("GitHubCredentials", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("reads a project's account from gh alone, even with GH_TOKEN set", () => {
+    vi.stubEnv("GH_TOKEN", "from-env");
+    const { layer, calls } = harness({ "github.com": { account: "work" } });
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const credential = yield* credentials.forProjectAccount("github.com", "octocat");
+      expect(Redacted.value(credential.token)).toBe("token-for-octocat");
+      expect(credential.source).toBe("gh");
+      expect(calls).toEqual([["auth", "token", "--hostname", "github.com", "--user", "octocat"]]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("stops at a signed-out project account instead of using another login", () => {
+    const { layer, calls } = harness({}, ["gone"]);
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const error = yield* Effect.flip(credentials.forProjectAccount("github.com", "gone"));
+      expect(error).toMatchObject({
+        _tag: "GitHubNotSignedInError",
+        account: "gone",
+        scope: "project",
+      });
+      expect(calls).toEqual([["auth", "token", "--hostname", "github.com", "--user", "gone"]]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("keeps a project's token apart from the host's and shares it between projects", () => {
+    const { layer, calls } = harness();
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      yield* credentials.get("github.com");
+      yield* credentials.forProjectAccount("github.com", "octocat");
+      yield* credentials.forProjectAccount("github.com", "octocat");
+      yield* credentials.forProjectAccount("github.com", "hubot");
+      expect(calls).toEqual([
+        ["auth", "token", "--hostname", "github.com"],
+        ["auth", "token", "--hostname", "github.com", "--user", "octocat"],
+        ["auth", "token", "--hostname", "github.com", "--user", "hubot"],
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("rereads both the host's and the project's token after invalidate", () => {
+    const { layer, calls } = harness();
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      yield* credentials.get("github.com");
+      yield* credentials.forProjectAccount("github.com", "octocat");
+      yield* credentials.forProjectAccount("gitlab.acme.test", "octocat");
+      calls.length = 0;
+
+      yield* credentials.invalidate("github.com");
+      yield* credentials.get("github.com");
+      yield* credentials.forProjectAccount("github.com", "octocat");
+      yield* credentials.forProjectAccount("gitlab.acme.test", "octocat");
+
+      expect(calls).toEqual([
+        ["auth", "token", "--hostname", "github.com"],
+        ["auth", "token", "--hostname", "github.com", "--user", "octocat"],
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("uses a token saved in Settings before GH_TOKEN and gh", () => {
     vi.stubEnv("GH_TOKEN", "env-token");
     const { layer, calls } = harness({}, [], { "github.com": "saved-token" });

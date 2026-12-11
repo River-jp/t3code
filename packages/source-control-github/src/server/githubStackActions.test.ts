@@ -95,6 +95,13 @@ const runGitHubStackAction = (send: Send, input: Parameters<typeof runStackActio
                     fingerprint: "fp",
                   }),
                 saved: () => Effect.succeedNone,
+                forProjectAccount: (host, account) =>
+                  Effect.succeed({
+                    host,
+                    token: Redacted.make(`token-for-${account}`),
+                    source: "gh" as const,
+                    fingerprint: `${host}:token-for-${account}`,
+                  }),
                 fingerprint: (host, token) => Effect.succeed(`${host}:${token}`),
                 invalidate: () => Effect.void,
               }),

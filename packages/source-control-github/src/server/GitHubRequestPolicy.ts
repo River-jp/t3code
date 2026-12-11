@@ -17,6 +17,7 @@ import * as Result from "effect/Result";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubQuota from "./GitHubQuota.ts";
+import { ProjectGitHubAccount } from "./ProjectGitHubAccount.ts";
 
 const DEFAULT_TIMEOUT = Duration.seconds(30);
 /** GitHub's secondary limits penalize concurrent bursts. */
@@ -225,8 +226,9 @@ export class GitHubRequestPolicy extends Context.Service<
       ) => Effect.Effect<GitHubAnswer<A>, E, R>,
     ) => Effect.Effect<A, E | GitHubApiError, R>;
     /**
-     * The credential requests to `host` use: a token saved in Settings, else the app sign-in,
-     * else `GH_TOKEN` or `gh`. `personal` skips the app, for repositories it cannot reach.
+     * The credential requests to `host` use: the project's own account when one is set, else a
+     * token saved in Settings, else the app sign-in, else `GH_TOKEN` or `gh`. `personal` skips
+     * the app, for repositories it cannot reach.
      */
     readonly credential: (
       host: string,
@@ -309,6 +311,16 @@ export const make = Effect.gen(function* () {
         token: pinned.token,
         fingerprint: pinned.credentialFingerprint,
         ...(pinned.source === undefined ? {} : { source: pinned.source }),
+        fromApp: false,
+      } satisfies ChosenCredential;
+    }
+    const projectAccount = yield* ProjectGitHubAccount;
+    if (projectAccount._tag === "Resolved" && projectAccount.account !== null) {
+      const held = yield* credentials.forProjectAccount(host, projectAccount.account);
+      return {
+        token: held.token,
+        fingerprint: held.fingerprint,
+        source: held.source,
         fromApp: false,
       } satisfies ChosenCredential;
     }

@@ -17,6 +17,7 @@ import {
 
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
+import { effectiveAccount, ProjectGitHubAccount } from "./ProjectGitHubAccount.ts";
 
 const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 /** Added to the answer, never sent: names the credential an errored answer was given to. */
@@ -242,6 +243,7 @@ export const batchKey = (context: Context.Context<GitHubGraphQlTarget>) =>
     Context.getOrElse(context, GitHubRequestPolicy.PinnedGitHubCredential, () => null)
       ?.credentialFingerprint ?? null,
     Context.getOrElse(context, SourceControlRateLimit.CredentialScope, () => ""),
+    effectiveAccount(Context.getOrElse(context, ProjectGitHubAccount, () => ({ _tag: "Unset" }))),
   ]);
 
 const fromClientError = (

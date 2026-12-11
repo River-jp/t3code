@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -10,6 +11,7 @@ import * as SourceControlRateLimit from "@t3tools/source-control-core/server/Sou
 
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
+import { ProjectGitHubAccount, type ProjectGitHubAccountState } from "./ProjectGitHubAccount.ts";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import * as GitHubQuota from "./GitHubQuota.ts";
 import { PullRequestBatchesGraphQLGroup } from "./pullRequestBatches.graphql.ts";
@@ -39,6 +41,13 @@ function harness(
           fingerprint: `${host}:secret`,
         }),
       saved: () => Effect.succeedNone,
+      forProjectAccount: (host, account) =>
+        Effect.succeed({
+          host,
+          token: Redacted.make(`token-for-${account}`),
+          source: "gh" as const,
+          fingerprint: `${host}:token-for-${account}`,
+        }),
       fingerprint: (host, token) => Effect.succeed(`${host}:${token}`),
       invalidate: () =>
         Effect.sync(() => {
@@ -366,4 +375,55 @@ describe("call", () => {
       expect(error).toMatchObject({ _tag: "GitHubApiResponseError", status: 200 });
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect("keys batches by the project's account", () => {
+    const keyFor = (state: ProjectGitHubAccountState) =>
+      GitHubGraphQlClient.batchKey(
+        Context.make(ProjectGitHubAccount, state).pipe(
+          Context.add(GitHubGraphQlClient.GitHubGraphQlTarget, {
+            host: "github.com",
+            operation: "x",
+          }),
+        ),
+      );
+    return Effect.sync(() => {
+      expect(keyFor({ _tag: "Resolved", account: "x" })).not.toBe(keyFor({ _tag: "Unset" }));
+      expect(keyFor({ _tag: "Resolved", account: "x" })).not.toBe(
+        keyFor({ _tag: "Resolved", account: "y" }),
+      );
+      expect(keyFor({ _tag: "Resolved", account: null })).toBe(keyFor({ _tag: "Unset" }));
+    });
+  });
+
+  it.effect(
+    "sends lookups from different accounts as separate batches with their own tokens",
+    () => {
+      const { layer, requests } = harness(() =>
+        json({ data: { _0_repository: { pullRequest: stats } } }),
+      );
+      return Effect.gen(function* () {
+        const client = yield* GraphQLClient.make(
+          PullRequestBatchesGraphQLGroup.middleware(GitHubGraphQlClient.GitHubGraphQlAuth),
+        ).pipe(Effect.provide(GitHubGraphQlClient.layer));
+        const resolver = GraphQLResolver.aliased(client.PullRequestStats, {
+          batchKey: GitHubGraphQlClient.batchKey,
+        });
+        const lookup = (state: ProjectGitHubAccountState) =>
+          GraphQLResolver.request({ owner: "acme", name: "web", number: 7 }, resolver).pipe(
+            Effect.provideService(ProjectGitHubAccount, state),
+            Effect.provideService(GitHubGraphQlClient.GitHubGraphQlTarget, {
+              host: "github.com",
+              operation: "stats",
+            }),
+          );
+        yield* Effect.all([lookup({ _tag: "Resolved", account: "x" }), lookup({ _tag: "Unset" })], {
+          concurrency: "unbounded",
+        });
+        expect(requests.map((request) => request.headers["authorization"]).toSorted()).toEqual([
+          "Bearer secret",
+          "Bearer token-for-x",
+        ]);
+      }).pipe(Effect.provide(layer));
+    },
+  );
 });
