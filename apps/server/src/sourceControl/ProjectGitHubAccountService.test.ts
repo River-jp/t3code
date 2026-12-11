@@ -21,8 +21,6 @@ import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as SourceControlBuiltInDrivers from "./builtInDrivers.ts";
 import * as ProjectGitHubAccountService from "./ProjectGitHubAccountService.ts";
 
-const github = SourceControlProviderKind.make("github");
-
 function project(id: string, root: string, provider = "github"): OrchestrationProjectShell {
   return {
     id: id as ProjectId,

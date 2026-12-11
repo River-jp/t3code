@@ -1152,17 +1152,18 @@ export const make = Effect.gen(function* () {
       if (!match) return undefined;
       return readLinkSubject(input, `repos/${match[1]}/${match[2]}/issues/${match[3]}`).pipe(
         projectScope(input.cwd),
-        Effect.catchTag("ProjectGitHubAccountUnreadableError", (cause) =>
-          Effect.fail(
-            new SourceControlProviderError({
-              provider: SourceControlProviderKind.make("github"),
-              operation: "resolveLink",
-              cwd: input.cwd,
-              detail: "The linked subject could not be read.",
-              cause,
-            }),
-          ),
-        ),
+        Effect.catchTags({
+          ProjectGitHubAccountUnreadableError: (cause) =>
+            Effect.fail(
+              new SourceControlProviderError({
+                provider: SourceControlProviderKind.make("github"),
+                operation: "resolveLink",
+                cwd: input.cwd,
+                detail: "The linked subject could not be read.",
+                cause,
+              }),
+            ),
+        }),
       );
     },
     listChangeRequests: Effect.fn("GitHubSourceControlProvider.listChangeRequests")(
