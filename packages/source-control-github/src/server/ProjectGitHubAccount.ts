@@ -9,7 +9,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 export const PROJECT_GITHUB_ACCOUNT_CONFIG_KEY = "t3code.githubAccount";
-export const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+// Enterprise Managed User logins are `<handle>_<shortcode>`, so `_` is allowed after the first character.
+export const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
 
 const RESOLVED_TTL = Duration.seconds(30);
 

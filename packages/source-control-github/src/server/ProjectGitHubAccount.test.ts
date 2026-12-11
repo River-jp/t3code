@@ -74,7 +74,7 @@ describe("ProjectGitHubAccountResolver", () => {
     }),
   );
 
-  it.effect.each(["-bad", "a b", "", "a".repeat(40), "bad_name"])(
+  it.effect.each(["-bad", "_bad", "a b", "", "a".repeat(101)])(
     "fails with 'invalid-value' for %j",
     (value) => {
       const { layer } = harness({ probe: repository, value: Effect.succeed(value) });
@@ -82,6 +82,17 @@ describe("ProjectGitHubAccountResolver", () => {
         const resolver = yield* ProjectGitHubAccount.ProjectGitHubAccountResolver;
         const error = yield* resolver.resolve("/repo").pipe(Effect.flip);
         expect(error.reason).toBe("invalid-value");
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.effect.each(["mona-cat_octo", "a_b", "a".repeat(100)])(
+    "accepts the Enterprise Managed User login %j",
+    (value) => {
+      const { layer } = harness({ probe: repository, value: Effect.succeed(value) });
+      return Effect.gen(function* () {
+        const resolver = yield* ProjectGitHubAccount.ProjectGitHubAccountResolver;
+        expect(yield* resolver.resolve("/repo")).toBe(value);
       }).pipe(Effect.provide(layer));
     },
   );
