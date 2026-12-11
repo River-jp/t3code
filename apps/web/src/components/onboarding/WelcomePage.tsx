@@ -104,6 +104,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { getProviderSummary } from "../settings/providerStatus";
 import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog";
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
+import { requestProjectGitHubAccountPrompt } from "../ProjectGitHubAccountPromptHost";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import {
@@ -1759,6 +1760,7 @@ function useProjectImport({
             }
             continue;
           }
+          requestProjectGitHubAccountPrompt(scopeProjectRef(environmentId, projectId));
         }
 
         if (!hasAccess()) {

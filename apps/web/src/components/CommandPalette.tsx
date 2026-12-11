@@ -249,6 +249,7 @@ import {
 } from "./CommandPalette.logic";
 import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
+import { requestProjectGitHubAccountPrompt } from "./ProjectGitHubAccountPromptHost";
 import {
   selectCommandPaletteClientSettings,
   useEnvironmentLookups,
@@ -2451,6 +2452,7 @@ function OpenCommandPaletteDialog(props: {
       }
       return;
     }
+    requestProjectGitHubAccountPrompt(scopeProjectRef(input.environmentId, projectId));
 
     const navigationResult = await settlePromise(() =>
       openAddedProject(
