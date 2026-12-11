@@ -198,6 +198,14 @@ function CheckoutGitHubAccount({
           )
         }
       />
+      {data.hasRemote ? null : (
+        <p className="px-3 py-2 text-xs text-muted-foreground sm:px-4">
+          <T>
+            This project has no remote yet. The account is used once it has a GitHub remote on{" "}
+            <Var>{host}</Var>.
+          </T>
+        </p>
+      )}
       {signedOut ? (
         <div className="flex items-center justify-between gap-3 px-3 py-2 sm:px-4">
           <p className="text-xs text-warning">

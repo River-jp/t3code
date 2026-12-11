@@ -56,6 +56,7 @@ const newRef = () => ({ environmentId, projectId: newProjectId() });
 
 const twoAccounts: ProjectGitHubAccountResult = {
   host: "github.com",
+  hasRemote: true,
   account: null,
   accountSignedIn: true,
   candidates: [

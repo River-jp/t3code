@@ -59,6 +59,7 @@ const member = {
 
 const result = (overrides: Partial<ProjectGitHubAccountResult>): ProjectGitHubAccountResult => ({
   host: "github.com",
+  hasRemote: true,
   account: null,
   accountSignedIn: true,
   candidates: [
@@ -85,6 +86,22 @@ async function setup(data: ProjectGitHubAccountResult | null, allowed = true) {
 it("shows nothing for a checkout with no GitHub remote", async () => {
   await using screen = await setup(result({ host: null, candidates: [] }));
   expect(screen.container.querySelector("section")).toBeNull();
+});
+
+it("explains that a project with no remote yet applies the account once it has one", async () => {
+  await using screen = await setup(result({ hasRemote: false }));
+  await expect
+    .element(
+      screen.getByText(
+        "This project has no remote yet. The account is used once it has a GitHub remote on github.com.",
+      ),
+    )
+    .toBeInTheDocument();
+});
+
+it("shows no remote note for a project that has one", async () => {
+  await using screen = await setup(result({}));
+  await expect.element(screen.getByText(/This project has no remote yet/)).not.toBeInTheDocument();
 });
 
 it("saves a chosen account, and clears it with the default", async () => {

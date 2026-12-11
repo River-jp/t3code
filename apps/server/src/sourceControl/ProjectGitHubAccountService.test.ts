@@ -3,12 +3,15 @@ import {
   type OrchestrationProjectShell,
   type ProjectId,
   SourceControlProviderKind,
+  VcsProcessSpawnError,
 } from "@t3tools/contracts";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import { driver as githubDriver } from "@t3tools/source-control-github/server/driver";
 import { ProjectGitHubAccountResolver } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -88,6 +91,7 @@ function harness(options: {
   readonly scratch?: boolean;
   readonly identity?: OrchestrationProjectShell["repositoryIdentity"];
   readonly authStatus?: string;
+  readonly remotes?: ReadonlyArray<string> | "fails";
 }) {
   const projects = options.projects ?? [project("p1", "/w/p1")];
   const events: Array<string> = [];
@@ -96,6 +100,31 @@ function harness(options: {
     git: {
       probeWorkTree: () =>
         Effect.succeed(options.probe ?? ({ _tag: "Repository", atRoot: true } as const)),
+      remotes: () =>
+        options.remotes === "fails"
+          ? Effect.fail(
+              new VcsProcessSpawnError({
+                operation: "listRemotes",
+                command: "git",
+                cwd: "/w/p1",
+                cause: "git is not available",
+              }),
+            )
+          : Effect.succeed(
+              Effect.succeed({
+                remotes: (options.remotes ?? ["origin"]).map((name, index) => ({
+                  name,
+                  url: `https://github.com/acme/${name}.git`,
+                  pushUrl: Option.none(),
+                  isPrimary: index === 0,
+                })),
+                freshness: {
+                  source: "live-local" as const,
+                  observedAt: DateTime.makeUnsafe(0),
+                  expiresAt: Option.none(),
+                },
+              }),
+            ),
       readLocalConfigValue: () => Effect.sync(() => saved),
       writeLocalConfigValue: (input) =>
         Effect.sync(() => {
@@ -195,6 +224,7 @@ it.effect("offers only the signed-in logins that gh itself holds for the project
     Effect.map((result) => {
       assert.deepStrictEqual(result, {
         host: "github.com",
+        hasRemote: true,
         account: "hubot",
         accountSignedIn: true,
         candidates: [
@@ -247,11 +277,86 @@ it.effect.each([
     Effect.map((result) => {
       assert.deepStrictEqual(result, {
         host: null,
+        hasRemote: true,
         account: null,
         accountSignedIn: true,
         candidates: [],
       });
       assert.deepStrictEqual(events, []);
+    }),
+  );
+});
+
+it.effect("offers the default host for a repository that has no remote yet", () => {
+  const { layer } = harness({
+    remotes: [],
+    projects: [{ ...project("p1", "/w/p1"), repositoryIdentity: null }],
+  });
+  return call(layer, (service) => service.get({ projectId: p1 })).pipe(
+    Effect.map((result) => {
+      assert.deepStrictEqual(result, {
+        host: "github.com",
+        hasRemote: false,
+        account: null,
+        accountSignedIn: true,
+        candidates: [
+          { account: "octocat", active: true },
+          { account: "hubot", active: false },
+        ],
+      });
+    }),
+  );
+});
+
+it.effect("offers GH_HOST as the host of a repository that has no remote yet", () => {
+  const { layer } = harness({ remotes: [] });
+  return call(layer, (service) => service.get({ projectId: p1 })).pipe(
+    Effect.provideService(HostProcess.Environment, { GH_HOST: " GHE.Example.Test " }),
+    Effect.map((result) => assert.strictEqual(result.host, "ghe.example.test")),
+  );
+});
+
+it.effect("offers no choice when the remotes cannot be listed", () => {
+  const { layer } = harness({ remotes: "fails" });
+  return call(layer, (service) => service.get({ projectId: p1 })).pipe(
+    Effect.map((result) => {
+      assert.isNull(result.host);
+      assert.deepStrictEqual(result.candidates, []);
+    }),
+  );
+});
+
+it.effect("offers no choice when a remote exists but its identity cannot be resolved", () => {
+  const { layer } = harness({
+    projects: [{ ...project("p1", "/w/p1"), repositoryIdentity: null }],
+    identity: null,
+  });
+  return call(layer, (service) => service.get({ projectId: p1 })).pipe(
+    Effect.map((result) => assert.isNull(result.host)),
+  );
+});
+
+it.effect("saves an account for a repository that has no remote yet", () => {
+  const { layer, events, saved } = harness({
+    remotes: [],
+    projects: [{ ...project("p1", "/w/p1"), repositoryIdentity: null }, project("p2", "/w/p2")],
+  });
+  return call(layer, (service) => service.set({ projectId: p1, account: "hubot" })).pipe(
+    Effect.map((result) => {
+      assert.strictEqual(saved(), "hubot");
+      assert.strictEqual(result.account, "hubot");
+      assert.isFalse(result.hasRemote);
+      assert.deepStrictEqual(
+        events.filter((event) => !event.startsWith("run ")),
+        [
+          "write hubot",
+          "resolver.invalidateAll",
+          "credentials.invalidate github.com",
+          "pullRequests.invalidate {} notify=true",
+          "issues.invalidate",
+          "pullRequests.refresh p1",
+        ],
+      );
     }),
   );
 });

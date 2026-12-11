@@ -5,7 +5,10 @@ import {
   type ProjectGitHubAccountSetInput,
   type ProjectId,
 } from "@t3tools/contracts";
-import { GH_PROCESS_CONCURRENCY } from "@t3tools/source-control-github/server/GitHubCredentials";
+import {
+  defaultGitHubHost,
+  GH_PROCESS_CONCURRENCY,
+} from "@t3tools/source-control-github/server/GitHubCredentials";
 import { parseGitHubAuthStatus } from "@t3tools/source-control-github/server/gitHubAuthStatus";
 import {
   GITHUB_LOGIN_PATTERN,
@@ -13,6 +16,7 @@ import {
   ProjectGitHubAccountResolver,
 } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,6 +33,7 @@ import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 const GITHUB_KIND = "github";
 const NO_CHOICE: ProjectGitHubAccountResult = {
   host: null,
+  hasRemote: true,
   account: null,
   accountSignedIn: true,
   candidates: [],
@@ -56,6 +61,7 @@ const make = Effect.gen(function* () {
   const drivers = yield* SourceControlBuiltInDrivers.SourceControlDrivers;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const issues = yield* IssueService.IssueService;
+  const environment = yield* HostProcess.Environment;
   const { git } = sourceControlHost;
 
   const fail =
@@ -105,8 +111,8 @@ const make = Effect.gen(function* () {
       ),
     );
     const cwd = shell.workspaceRoot;
-    if (yield* folders.isScratchProject(projectId))
-      return { cwd, host: null, canonicalKey: undefined };
+    const noChoice = { cwd, host: null, canonicalKey: undefined, hasRemote: true } as const;
+    if (yield* folders.isScratchProject(projectId)) return noChoice;
     const probe = yield* git
       .probeWorkTree(cwd)
       .pipe(
@@ -114,16 +120,28 @@ const make = Effect.gen(function* () {
           fail(operation, "unreadable", "The project's folder could not be checked."),
         ),
       );
-    if (probe._tag !== "Repository" || !probe.atRoot)
-      return { cwd, host: null, canonicalKey: undefined };
+    if (probe._tag !== "Repository" || !probe.atRoot) return noChoice;
+    // A repository with no remote yet still lets the account be chosen, on the host a first publish uses.
+    const remoteCount = yield* git.remotes(cwd).pipe(
+      Effect.flatten,
+      Effect.map((listed) => listed.remotes.length),
+      Effect.option,
+    );
+    if (Option.isNone(remoteCount)) return noChoice;
+    if (remoteCount.value === 0) {
+      return {
+        cwd,
+        host: defaultGitHubHost(environment),
+        canonicalKey: undefined,
+        hasRemote: false,
+      } as const;
+    }
     const identity =
       shell.repositoryIdentity ??
       (yield* repositoryIdentities.resolve(cwd).pipe(Effect.orElseSucceed(() => null)));
-    if (identity == null || identity.provider !== GITHUB_KIND) {
-      return { cwd, host: null, canonicalKey: undefined };
-    }
+    if (identity == null || identity.provider !== GITHUB_KIND) return noChoice;
     const host = sourceControlDefinitions.changeRequestHost(identity, identity.provider);
-    return { cwd, host, canonicalKey: identity.canonicalKey };
+    return { cwd, host, canonicalKey: identity.canonicalKey, hasRemote: true } as const;
   });
 
   const read = Effect.fn("ProjectGitHubAccount.read")(function* (
@@ -145,6 +163,7 @@ const make = Effect.gen(function* () {
     return {
       result: {
         host: found.host,
+        hasRemote: found.hasRemote,
         account,
         accountSignedIn:
           account === null ||
@@ -165,7 +184,7 @@ const make = Effect.gen(function* () {
   const invalidateAfterChange = Effect.fn("ProjectGitHubAccount.invalidate")(function* (
     projectId: ProjectId,
     host: string,
-    canonicalKey: string,
+    canonicalKey: string | undefined,
   ) {
     yield* accounts.invalidateAll;
     for (const { driver, instance } of drivers) {
@@ -174,14 +193,17 @@ const make = Effect.gen(function* () {
     yield* pullRequests.invalidate({}, { notifyReaders: true });
     yield* issues.invalidate;
     // Every checkout of the repository reads the same pull requests, whichever account each follows.
-    const sharing = yield* projects.listShells().pipe(
-      Effect.map((shells) =>
-        shells
-          .filter((shell) => shell.repositoryIdentity?.canonicalKey === canonicalKey)
-          .map((shell) => shell.id),
-      ),
-      Effect.orElseSucceed(() => []),
-    );
+    const sharing =
+      canonicalKey === undefined
+        ? []
+        : yield* projects.listShells().pipe(
+            Effect.map((shells) =>
+              shells
+                .filter((shell) => shell.repositoryIdentity?.canonicalKey === canonicalKey)
+                .map((shell) => shell.id),
+            ),
+            Effect.orElseSucceed(() => []),
+          );
     yield* Effect.forEach(
       new Set([projectId, ...sharing]),
       (id) => pullRequests.refreshAfterTurn(id),
@@ -197,7 +219,7 @@ const make = Effect.gen(function* () {
         return yield* fail("set", "invalid-value", "That is not a GitHub login.")();
       }
       const { result, found } = yield* read("set", input.projectId);
-      if (found.host === null || found.canonicalKey === undefined) {
+      if (found.host === null) {
         return yield* fail(
           "set",
           "no-account-choice",

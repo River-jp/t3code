@@ -17553,6 +17553,11 @@
   "dad9e4f5508cdf31": "Could not change the GitHub account",
   "1fef7b617884a67f": ["Account for ", ["host"]],
   "6f486419bcd84d82": "GitHub requests for this project, such as pull requests and issues, use this account. Git pushes and the terminal are not affected.",
+  "3f78bd93e2d04495": [
+    "Este projeto ainda não tem remoto. A conta será usada quando ele tiver um remoto do GitHub em ",
+    { "i": 1, "v": "v" },
+    "."
+  ],
   "2b8e9da8a2202203": "No signed-in accounts",
   "5118541058570389": "Default (host settings)",
   "afc03abb428132cc": [

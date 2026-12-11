@@ -17,6 +17,7 @@ import { waitForProject } from "~/state/entities";
 import { projectEnvironment } from "~/state/projects";
 import { sourceControlEnvironment } from "~/state/sourceControl";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { requestProjectGitHubAccountPrompt } from "../components/ProjectGitHubAccountPromptHost";
 import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessToast";
 
 function errorMessage(error: unknown): string {
@@ -113,15 +114,18 @@ export function useNewProject() {
             },
       ),
     );
+    const projectRef = scopeProjectRef(input.environmentId, projectId);
     if (input.publishTo) {
       void publishNewRepository({
         environmentId: input.environmentId,
         workspaceRoot,
         target: input.publishTo,
       });
+    } else {
+      // Publishing creates the repository and pushes as the default account, so no other account may be chosen for it.
+      requestProjectGitHubAccountPrompt(projectRef);
     }
 
-    const projectRef = scopeProjectRef(input.environmentId, projectId);
     // Wait for the stored project path; drafts use it as their key.
     const project = await waitForProject(projectRef).catch((error: unknown) => {
       toastManager.add(

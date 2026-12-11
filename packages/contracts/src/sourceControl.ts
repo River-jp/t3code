@@ -280,10 +280,14 @@ export type ProjectGitHubAccountCandidate = typeof ProjectGitHubAccountCandidate
 
 /**
  * The GitHub account a project's checkout reads as. `host` is null where no account can be
- * chosen: no GitHub remote, a scratch project, a folder that is not a repository's root.
+ * chosen: a remote on another forge, a scratch project, a folder that is not a repository's root.
+ * A repository with no remote at all gets the default GitHub host, so the account can be chosen
+ * before the first push.
  */
 export const ProjectGitHubAccountResult = Schema.Struct({
   host: Schema.NullOr(Schema.String),
+  /** False for a repository that has no remote yet; the account applies once it has a GitHub one. */
+  hasRemote: Schema.Boolean,
   account: Schema.NullOr(Schema.String),
   /** False when `account` is saved but `gh` no longer holds a login for it. */
   accountSignedIn: Schema.Boolean,
