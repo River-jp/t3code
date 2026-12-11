@@ -1,4 +1,8 @@
-import { EnvironmentId, type ProjectGitHubAccountResult } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  EnvironmentId,
+  type ProjectGitHubAccountResult,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -11,6 +15,7 @@ const state = vi.hoisted(() => ({
   result: null as unknown as ProjectGitHubAccountResult,
   // Only a host that has answered without the scope denies; a pending session does not.
   denied: false,
+  deniedCheck: vi.fn(),
   read: vi.fn(),
   set: vi.fn(),
 }));
@@ -22,7 +27,10 @@ vi.mock(import("../state/sourceControl"), () => ({
 }));
 vi.mock(import("../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
-  readEnvironmentScopeDenied: (() => state.denied) as never,
+  readEnvironmentScopeDenied: ((environmentId: unknown, scope: unknown) => {
+    state.deniedCheck(environmentId, scope);
+    return state.denied;
+  }) as never,
 }));
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -60,6 +68,7 @@ async function setup(result: ProjectGitHubAccountResult) {
   state.result = result;
   state.denied = false;
   state.read.mockReset();
+  state.deniedCheck.mockReset();
   state.set.mockReset().mockResolvedValue({ _tag: "Success" });
   return await render(<ProjectGitHubAccountPromptHost />);
 }
@@ -121,6 +130,7 @@ it("does not ask a client that may not change the account", async () => {
   await using _screen = await setup(twoAccounts);
   state.denied = true;
   requestProjectGitHubAccountPrompt(newRef());
+  expect(state.deniedCheck).toHaveBeenCalledWith(environmentId, AuthOrchestrationOperateScope);
   expect(state.read).not.toHaveBeenCalled();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
