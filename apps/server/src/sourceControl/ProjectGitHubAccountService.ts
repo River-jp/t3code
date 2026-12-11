@@ -218,7 +218,7 @@ const make = Effect.gen(function* () {
       yield* (
         input.account === null
           ? git.unsetLocalConfigValue({ cwd: found.cwd, key: PROJECT_GITHUB_ACCOUNT_CONFIG_KEY })
-          : git.writeConfigValue({
+          : git.writeLocalConfigValue({
               cwd: found.cwd,
               key: PROJECT_GITHUB_ACCOUNT_CONFIG_KEY,
               value: input.account,

@@ -13002,6 +13002,28 @@ it.layer(layerTest)("project-local git config and work tree probe", (it) => {
     );
   });
 
+  describe("writeLocalConfigValue", () => {
+    it.effect("writes the repository's own config and nothing global", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const globalConfigPath = path.join(yield* makeTmpDir("git-global-config-"), "gitconfig");
+        yield* fileSystem.writeFileString(globalConfigPath, "");
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        yield* withGlobalConfig(
+          globalConfigPath,
+          driver.writeLocalConfigValue({ cwd, key: configKey, value: "octocat" }),
+        );
+
+        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), "octocat");
+        assert.notInclude(yield* fileSystem.readFileString(globalConfigPath), "octocat");
+      }),
+    );
+  });
+
   describe("unsetLocalConfigValue", () => {
     it.effect("succeeds when the key is not set", () =>
       Effect.gen(function* () {
@@ -13028,6 +13050,25 @@ it.layer(layerTest)("project-local git config and work tree probe", (it) => {
       }),
     );
 
+    it.effect("removes a key that appears more than once", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* fileSystem.writeFileString(
+          path.join(cwd, ".git", "config"),
+          "[t3code]\n\tgithubAccount = octocat\n\tgithubAccount = hubot\n",
+          { flag: "a" },
+        );
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        yield* driver.unsetLocalConfigValue({ cwd, key: configKey });
+
+        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), null);
+      }),
+    );
+
     it.effect("retries while another process holds the config lock", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
@@ -13039,7 +13080,7 @@ it.layer(layerTest)("project-local git config and work tree probe", (it) => {
         const lockPath = path.join(cwd, ".git", "config.lock");
         yield* fileSystem.writeFileString(lockPath, "");
         const { driver, failures } = yield* makeDriverReleasingLock(
-          (args) => args.includes("--unset"),
+          (args) => args.includes("--unset-all"),
           lockPath,
         );
 

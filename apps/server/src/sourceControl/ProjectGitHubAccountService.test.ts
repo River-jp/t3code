@@ -87,6 +87,7 @@ function harness(options: {
   readonly probe?: SourceControlHost.WorkTreeProbe;
   readonly scratch?: boolean;
   readonly identity?: OrchestrationProjectShell["repositoryIdentity"];
+  readonly authStatus?: string;
 }) {
   const projects = options.projects ?? [project("p1", "/w/p1")];
   const events: Array<string> = [];
@@ -96,7 +97,7 @@ function harness(options: {
       probeWorkTree: () =>
         Effect.succeed(options.probe ?? ({ _tag: "Repository", atRoot: true } as const)),
       readLocalConfigValue: () => Effect.sync(() => saved),
-      writeConfigValue: (input) =>
+      writeLocalConfigValue: (input) =>
         Effect.sync(() => {
           saved = input.value;
           events.push(`write ${input.value}`);
@@ -111,7 +112,7 @@ function harness(options: {
       run: (input) =>
         Effect.sync(() => {
           events.push(`run ${input.command} ${input.args.join(" ")}`);
-          return TestSourceControlHost.processOutput(authStatus);
+          return TestSourceControlHost.processOutput(options.authStatus ?? authStatus);
         }),
     },
   });
@@ -276,6 +277,42 @@ it.effect.each([
       assert.strictEqual(error.reason, reason);
       assert.isNull(saved());
       assert.isFalse(events.some((event) => event.startsWith("write")));
+    }),
+  );
+});
+
+it.effect("saves an Enterprise Managed User login", () => {
+  const login = "mona-cat_octo";
+  const authStatusWithEmu = JSON.stringify({
+    hosts: {
+      "github.com": [
+        {
+          state: "success",
+          active: true,
+          host: "github.com",
+          login,
+          tokenSource: "keyring",
+        },
+      ],
+    },
+  });
+  const { layer, saved } = harness({ authStatus: authStatusWithEmu });
+  return call(layer, (service) => service.set({ projectId: p1, account: login })).pipe(
+    Effect.map((result) => {
+      assert.strictEqual(saved(), login);
+      assert.strictEqual(result.account, login);
+      assert.isTrue(result.accountSignedIn);
+    }),
+  );
+});
+
+it.effect.each(["-bad", "_bad", ""])("refuses the login %j", (account) => {
+  const { layer, saved } = harness({});
+  return call(layer, (service) => service.set({ projectId: p1, account })).pipe(
+    Effect.flip,
+    Effect.map((error) => {
+      assert.strictEqual(error.reason, "invalid-value");
+      assert.isNull(saved());
     }),
   );
 });

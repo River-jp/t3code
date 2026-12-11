@@ -587,6 +587,9 @@ export class GitVcsDriver extends Context.Service<
     readonly writeConfigValue: (
       input: GitWriteConfigValueInput,
     ) => Effect.Effect<void, GitCommandError>;
+    readonly writeLocalConfigValue: (
+      input: GitWriteConfigValueInput,
+    ) => Effect.Effect<void, GitCommandError>;
     readonly unsetLocalConfigValue: (input: {
       readonly cwd: string;
       readonly key: string;
