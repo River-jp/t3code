@@ -23,7 +23,7 @@ Install Git and authenticate on the machine running your T3 Code server (for rem
 
 ### Choose a GitHub account per project
 
-When several `gh` accounts are signed in on a host, pick which one a project uses in that project's settings, under **GitHub account** (web and desktop). T3 Code also asks once when you add a project that has no choice yet. Pull requests, issues, and checks for that project then use the chosen account, and agents' GitHub reads and writes through T3 Code follow it. If that account is signed out of `gh`, the project's GitHub actions stop until you sign in again or choose another account. Git pushes and the terminal's own `gh` are not affected.
+When several `gh` accounts are signed in on a host, pick which one a project uses in that project's settings, under **GitHub account** (web and desktop). T3 Code also asks once when you add a project that has no choice yet. Pull requests, issues, and checks for that project then use the chosen account, and agents' GitHub reads and writes through T3 Code follow it. If that account is signed out of `gh`, the project's GitHub actions stop until you sign in again or choose another account. Git pushes and the terminal's own `gh` are not affected. Publish creates the repository as the host's default account, so a project that has chosen a different account must clear it first (Publish offers to), then choose it again once the repository exists.
 
 ## Start, clone, or publish a project
 

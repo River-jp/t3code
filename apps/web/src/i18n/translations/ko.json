@@ -7003,6 +7003,37 @@
   "7785c646ab28ec28": "제공자 업데이트를 확인할 수 없습니다",
   "764dfb165791b02e": "업데이트 중…",
   "d3ce1a00115898a6": "모두 업데이트",
+  "6ed4e075f26c8ce0": "Could not clear the GitHub account",
+  "bc1b0bcc7e6c631a": "GitHub account cleared for this project",
+  "ede2316843d68fe6": "Choose it again in the project's settings once the repository exists.",
+  "f0e8990d2dd304be": "This project uses a different GitHub account",
+  "10a98a8e569941d3": [
+    "This project uses the GitHub account",
+    " ",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ", but publishing creates the repository as the host's default account. Clear the project's account to publish, then choose it again in project settings once the repository exists."
+  ],
+  "c705088e54254bb7": [
+    "This project uses the GitHub account",
+    " ",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ", but publishing creates the repository as ",
+    {
+      "t": "RedactedLogin",
+      "i": 2
+    },
+    ". Clear the project's account to publish, then choose it again in project settings once the repository exists."
+  ],
+  "a528c6414f45ce0d": "Clear project account",
+  "869eb6f3a49235b5": "This connection cannot change a project's GitHub account.",
+  "f31a29627041c2a9": "Checking the project's GitHub account…",
+  "9bbecec926c3b695": "다시 시도",
   "097873d204a07603": [
     [
       "term",
@@ -9250,7 +9281,6 @@
       "v": "v"
     }
   ],
-  "9bbecec926c3b695": "다시 시도",
   "de5331276861cb54": "메시지 복사",
   "e9425ec49c42b470": "생각",
   "eb3d2650a8b6632a": "웹 검색",
@@ -16609,11 +16639,6 @@
   "dad9e4f5508cdf31": "Could not change the GitHub account",
   "1fef7b617884a67f": ["Account for ", ["host"]],
   "6f486419bcd84d82": "GitHub requests for this project, such as pull requests and issues, use this account. Git pushes and the terminal are not affected.",
-  "3f78bd93e2d04495": [
-    "이 프로젝트에는 아직 원격 저장소가 없습니다. ",
-    { "i": 1, "v": "v" },
-    "의 GitHub 원격 저장소가 추가되면 이 계정이 사용됩니다."
-  ],
   "2b8e9da8a2202203": "No signed-in accounts",
   "5118541058570389": "Default (host settings)",
   "afc03abb428132cc": [
@@ -16622,6 +16647,15 @@
       "i": 1
     },
     " (not signed in)"
+  ],
+  "3eb55e4674595039": [
+    "This project has no remote yet. The account is used once it has a GitHub remote on",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "; a remote on another host needs a different account."
   ],
   "11a3978eb3c9df3c": [
     "The chosen account is no longer signed in to ",
@@ -16662,7 +16696,6 @@
     " ",
     "on the server host to choose an account for this project."
   ],
-  "869eb6f3a49235b5": "This connection cannot change a project's GitHub account.",
   "9818db0d6372ba41": "아이콘 유형",
   "f81f2c8c3965f135": "아이콘 색상",
   "da3bebd127e59f24": "Lucide 아이콘 검색",

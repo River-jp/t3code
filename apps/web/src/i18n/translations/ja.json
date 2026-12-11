@@ -7119,6 +7119,37 @@
   "7785c646ab28ec28": "プロバイダーの更新を確認できませんでした",
   "764dfb165791b02e": "更新しています…",
   "d3ce1a00115898a6": "すべて更新",
+  "6ed4e075f26c8ce0": "Could not clear the GitHub account",
+  "bc1b0bcc7e6c631a": "GitHub account cleared for this project",
+  "ede2316843d68fe6": "Choose it again in the project's settings once the repository exists.",
+  "f0e8990d2dd304be": "This project uses a different GitHub account",
+  "10a98a8e569941d3": [
+    "This project uses the GitHub account",
+    " ",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ", but publishing creates the repository as the host's default account. Clear the project's account to publish, then choose it again in project settings once the repository exists."
+  ],
+  "c705088e54254bb7": [
+    "This project uses the GitHub account",
+    " ",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ", but publishing creates the repository as ",
+    {
+      "t": "RedactedLogin",
+      "i": 2
+    },
+    ". Clear the project's account to publish, then choose it again in project settings once the repository exists."
+  ],
+  "a528c6414f45ce0d": "Clear project account",
+  "869eb6f3a49235b5": "この接続では、プロジェクトの GitHub アカウントを変更できません。",
+  "f31a29627041c2a9": "Checking the project's GitHub account…",
+  "9bbecec926c3b695": "再試行",
   "097873d204a07603": [
     [
       "term",
@@ -9360,7 +9391,6 @@
       "v": "v"
     }
   ],
-  "9bbecec926c3b695": "再試行",
   "de5331276861cb54": "メッセージをコピー",
   "e9425ec49c42b470": "思考",
   "eb3d2650a8b6632a": "Web 検索",
@@ -16710,11 +16740,6 @@
   "dad9e4f5508cdf31": "GitHub アカウントを変更できませんでした",
   "1fef7b617884a67f": [["host"], " のアカウント"],
   "6f486419bcd84d82": "このプロジェクトの GitHub へのリクエスト（プルリクエストや Issue など）は、このアカウントで行われます。Git の push やターミナルには影響しません。",
-  "3f78bd93e2d04495": [
-    "このプロジェクトにはまだリモートがありません。",
-    { "i": 1, "v": "v" },
-    " 上の GitHub リモートが追加されると、このアカウントが使われます。"
-  ],
   "2b8e9da8a2202203": "サインイン済みのアカウントがありません",
   "5118541058570389": "既定（ホストの設定）",
   "afc03abb428132cc": [
@@ -16723,6 +16748,15 @@
       "i": 1
     },
     "（未サインイン）"
+  ],
+  "3eb55e4674595039": [
+    "This project has no remote yet. The account is used once it has a GitHub remote on",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "; a remote on another host needs a different account."
   ],
   "11a3978eb3c9df3c": [
     "選んだアカウントは ",
@@ -16760,7 +16794,6 @@
     },
     " を実行してサインインすると、このプロジェクトのアカウントを選べます。"
   ],
-  "869eb6f3a49235b5": "この接続では、プロジェクトの GitHub アカウントを変更できません。",
   "9818db0d6372ba41": "アイコンの種類",
   "f81f2c8c3965f135": "アイコンの色",
   "da3bebd127e59f24": "Lucide アイコンを検索",

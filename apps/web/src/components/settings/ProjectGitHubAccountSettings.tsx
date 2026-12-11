@@ -202,7 +202,7 @@ function CheckoutGitHubAccount({
         <p className="px-3 py-2 text-xs text-muted-foreground sm:px-4">
           <T>
             This project has no remote yet. The account is used once it has a GitHub remote on{" "}
-            <Var>{host}</Var>.
+            <Var>{host}</Var>; a remote on another host needs a different account.
           </T>
         </p>
       )}

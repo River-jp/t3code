@@ -6808,6 +6808,37 @@
   "7785c646ab28ec28": "无法检查提供方更新",
   "764dfb165791b02e": "正在更新…",
   "d3ce1a00115898a6": "全部更新",
+  "6ed4e075f26c8ce0": "Could not clear the GitHub account",
+  "bc1b0bcc7e6c631a": "GitHub account cleared for this project",
+  "ede2316843d68fe6": "Choose it again in the project's settings once the repository exists.",
+  "f0e8990d2dd304be": "This project uses a different GitHub account",
+  "10a98a8e569941d3": [
+    "This project uses the GitHub account",
+    " ",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ", but publishing creates the repository as the host's default account. Clear the project's account to publish, then choose it again in project settings once the repository exists."
+  ],
+  "c705088e54254bb7": [
+    "This project uses the GitHub account",
+    " ",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ", but publishing creates the repository as ",
+    {
+      "t": "RedactedLogin",
+      "i": 2
+    },
+    ". Clear the project's account to publish, then choose it again in project settings once the repository exists."
+  ],
+  "a528c6414f45ce0d": "Clear project account",
+  "869eb6f3a49235b5": "This connection cannot change a project's GitHub account.",
+  "f31a29627041c2a9": "Checking the project's GitHub account…",
+  "9bbecec926c3b695": "重试",
   "097873d204a07603": [
     [
       "term",
@@ -9031,7 +9062,6 @@
       "v": "v"
     }
   ],
-  "9bbecec926c3b695": "重试",
   "de5331276861cb54": "复制消息",
   "e9425ec49c42b470": "已思考",
   "eb3d2650a8b6632a": "网络搜索",
@@ -16304,11 +16334,6 @@
   "dad9e4f5508cdf31": "Could not change the GitHub account",
   "1fef7b617884a67f": ["Account for ", ["host"]],
   "6f486419bcd84d82": "GitHub requests for this project, such as pull requests and issues, use this account. Git pushes and the terminal are not affected.",
-  "3f78bd93e2d04495": [
-    "此项目还没有远程仓库。添加 ",
-    { "i": 1, "v": "v" },
-    " 上的 GitHub 远程仓库后将使用该账户。"
-  ],
   "2b8e9da8a2202203": "No signed-in accounts",
   "5118541058570389": "Default (host settings)",
   "afc03abb428132cc": [
@@ -16317,6 +16342,15 @@
       "i": 1
     },
     " (not signed in)"
+  ],
+  "3eb55e4674595039": [
+    "This project has no remote yet. The account is used once it has a GitHub remote on",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "; a remote on another host needs a different account."
   ],
   "11a3978eb3c9df3c": [
     "The chosen account is no longer signed in to ",
@@ -16357,7 +16391,6 @@
     " ",
     "on the server host to choose an account for this project."
   ],
-  "869eb6f3a49235b5": "This connection cannot change a project's GitHub account.",
   "9818db0d6372ba41": "图标类型",
   "f81f2c8c3965f135": "图标颜色",
   "da3bebd127e59f24": "搜索 Lucide 图标",

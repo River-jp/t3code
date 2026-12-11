@@ -70,6 +70,11 @@ import {
   resolveQuickAction,
   resolveThreadBranchUpdate,
 } from "./GitActionsControl.logic";
+import {
+  PublishAccountCheckFailed,
+  PublishAccountConflict,
+  useProjectAccountConflict,
+} from "./PublishAccountConflict";
 import { WizardPopup, WizardHeader, WizardSteps, WizardPanel, WizardFooter } from "./ui/wizard";
 import { StartTruncatedPath } from "./StartTruncatedPath";
 import { Button } from "~/components/ui/button";
@@ -170,6 +175,8 @@ interface GitActionsControlProps extends GitActionsViewProps {
   threadRef: ScopedThreadRef | null;
   /** The work the actions belong to: its settings apply, and a created pull request links to it. */
   owner?: { readonly threadId?: ThreadId; readonly projectId?: ProjectId };
+  /** The project this checkout belongs to, when publishing it must agree with the project's GitHub account. */
+  projectId?: ProjectId;
   /** Absent when no thread's branch follows this folder; a new branch then needs no thread. */
   branchFollower?: GitActionsBranchFollower;
   /** Hides the action and changes rows until there is something to commit, push, or review. */
@@ -452,6 +459,8 @@ interface PublishRepositoryDialogProps {
   readonly environmentId: ScopedThreadRef["environmentId"] | null;
   readonly threadRef: ScopedThreadRef | null;
   readonly gitCwd: string;
+  /** The project whose checkout is published; its saved GitHub account must agree with the publisher's. */
+  readonly projectId?: ProjectId | null;
   readonly offeredProviders: OfferedSourceControlProviders | undefined;
 }
 
@@ -548,6 +557,13 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   );
   const publishPathPlaceholder = currentPublishProvider.pathPlaceholder;
   const publishProviderLabel = currentPublishProvider.label;
+  const accountConflict = useProjectAccountConflict({
+    environmentId: props.environmentId,
+    projectId: props.projectId ?? null,
+    active: props.open && publishProvider === "github",
+    host: publishHost,
+    hostAccount: publishAccount,
+  });
   const publishedProvider = publishResult
     ? publishProviderOption(publishResult.repository.provider)
     : null;
@@ -566,6 +582,8 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
     hasReadyPublishProvider &&
     selectedPublishProviderReadiness.ready &&
     !publishRepositoryAction.isPending &&
+    accountConflict.verified &&
+    accountConflict.conflictingAccount === null &&
     publishRepositoryOwner.length > 0 &&
     publishRepositoryName.length > 0;
 
@@ -720,6 +738,22 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
           </div>
 
           <div className={cn("space-y-5", publishWizardStep !== 1 && "hidden")}>
+            {accountConflict.conflictingAccount !== null &&
+            props.environmentId !== null &&
+            props.projectId ? (
+              <PublishAccountConflict
+                environmentId={props.environmentId}
+                projectId={props.projectId}
+                account={accountConflict.conflictingAccount}
+                hostAccount={publishAccount}
+                refresh={accountConflict.refresh}
+              />
+            ) : accountConflict.verified ? null : (
+              <PublishAccountCheckFailed
+                message={accountConflict.error}
+                refresh={accountConflict.refresh}
+              />
+            )}
             <div className="space-y-2">
               <label
                 htmlFor="publish-repository-path"
@@ -1004,6 +1038,7 @@ function CheckoutGitActionsControl({
   target,
   threadRef: activeThreadRef,
   owner,
+  projectId,
   branchFollower,
   quietUntilWork = false,
   changesBaseRef = null,
@@ -2000,6 +2035,7 @@ function CheckoutGitActionsControl({
           environmentId={activeEnvironmentId}
           threadRef={activeThreadRef}
           gitCwd={gitCwd}
+          projectId={projectId ?? null}
           offeredProviders={serverConfig?.settings.offeredSourceControlProviders}
         />
       ) : null}
@@ -2082,6 +2118,7 @@ export default function ThreadGitActionsControl({
   const activeServerThread =
     activeServerThreadShell ?? activeServerThreadProjection?.projection.thread ?? null;
   const isLocalDraftThread = activeDraftThread !== null && activeServerThread === null;
+  const projectId = activeServerThread?.projectId ?? activeDraftThread?.projectId;
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const changesBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, activeThreadRef),
@@ -2181,6 +2218,7 @@ export default function ThreadGitActionsControl({
       {...view}
       target={gitCwd === null ? null : { key: gitCwd, cwd: gitCwd, name }}
       threadRef={activeThreadRef}
+      {...(projectId ? { projectId } : {})}
       owner={{
         ...(activeServerThread ? { threadId: activeServerThread.id } : {}),
         ...(activeDraftThread ? { projectId: activeDraftThread.projectId } : {}),
