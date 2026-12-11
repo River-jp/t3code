@@ -96,6 +96,7 @@ import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
+import * as ProjectGitHubAccountService from "./sourceControl/ProjectGitHubAccountService.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
 import { sourceControlDefinitions } from "./sourceControl/sourceControlDefinitions.ts";
 import * as TextGeneration from "./textGeneration/TextGeneration.ts";
@@ -501,6 +502,13 @@ const layerPullRequestService = PullRequestService.layer.pipe(
 // instance the listing reads through.
 const layerIssueService = Layer.merge(IssueService.layer, IssueTrackerConnections.layer).pipe(
   Layer.provide(Layer.merge(IssueTrackerRegistry.layer, IssueTrackerBindings.layer)),
+);
+
+// Reads the registry's one resolver, so a change clears the cache every reader shares.
+const layerProjectGitHubAccountService = ProjectGitHubAccountService.layer.pipe(
+  Layer.provide(layerPullRequestService),
+  Layer.provide(layerIssueService),
+  Layer.provide(layerSourceControlProviderRegistry),
 );
 
 // One instance serves MCP link calls and refreshes snapshots on thread events.
@@ -1039,7 +1047,7 @@ const layerMakeRoutes = Layer.mergeAll(
   // Share the service so HTTP/WS clients single-flight reads and invalidate each other's cached patches.
   Layer.provide(layerPullRequestService),
   Layer.provide(layerThreadIssueService),
-  Layer.provide(layerIssueService),
+  Layer.provide(Layer.merge(layerIssueService, layerProjectGitHubAccountService)),
   // The same activity instance RunExecutionService reports to, by layer memoization.
   Layer.provide(
     ServerBrowser.layer.pipe(

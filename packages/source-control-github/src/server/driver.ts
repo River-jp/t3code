@@ -12,6 +12,7 @@ import { definition } from "../shared/definition.ts";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubMediaFetch from "./gitHubMediaFetch.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubPullRequestProvider from "./GitHubPullRequestProvider.ts";
@@ -100,6 +101,11 @@ export const makeStarRepository = Effect.gen(function* () {
   );
 });
 
+const makeInvalidateCredentials = Effect.map(
+  GitHubCredentials.GitHubCredentials,
+  (credentials) => credentials.invalidate,
+);
+
 const makeInstance = Effect.gen(function* () {
   const mediaHttpClient = yield* HttpClient.HttpClient;
   return yield* withOwnServices(
@@ -112,6 +118,7 @@ const makeInstance = Effect.gen(function* () {
         Effect.provideService(HttpClient.HttpClient, mediaHttpClient),
       ),
       signIn: makeSignIn,
+      invalidateCredentials: makeInvalidateCredentials,
       isRepositoryStarred: makeIsRepositoryStarred,
       starRepository: makeStarRepository,
     }),

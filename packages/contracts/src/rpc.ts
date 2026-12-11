@@ -511,6 +511,10 @@ import {
   SourceControlAppAccess,
   SourceControlAppAccessInput,
   SourceControlStarredInput,
+  ProjectGitHubAccountError,
+  ProjectGitHubAccountInput,
+  ProjectGitHubAccountResult,
+  ProjectGitHubAccountSetInput,
   SourceControlSignInError,
   SourceControlSignInInput,
   SourceControlSignInPrompt,
@@ -808,6 +812,8 @@ export const WS_METHODS = {
   issueTrackersBindProject: "issueTrackers.bindProject",
 
   sourceControlLookupRepository: "sourceControl.lookupRepository",
+  sourceControlProjectGitHubAccountGet: "sourceControl.projectGitHubAccount.get",
+  sourceControlProjectGitHubAccountSet: "sourceControl.projectGitHubAccount.set",
   sourceControlCloneRepository: "sourceControl.cloneRepository",
   sourceControlPublishRepository: "sourceControl.publishRepository",
   sourceControlSignInStart: "sourceControl.signInStart",
@@ -1755,6 +1761,24 @@ const WsSourceControlLookupRepositoryRpc = Rpc.make(WS_METHODS.sourceControlLook
   success: SourceControlRepositoryInfo,
   error: Schema.Union([SourceControlRepositoryError, EnvironmentAuthorizationError]),
 });
+
+const WsSourceControlProjectGitHubAccountGetRpc = Rpc.make(
+  WS_METHODS.sourceControlProjectGitHubAccountGet,
+  {
+    payload: ProjectGitHubAccountInput,
+    success: ProjectGitHubAccountResult,
+    error: Schema.Union([ProjectGitHubAccountError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsSourceControlProjectGitHubAccountSetRpc = Rpc.make(
+  WS_METHODS.sourceControlProjectGitHubAccountSet,
+  {
+    payload: ProjectGitHubAccountSetInput,
+    success: ProjectGitHubAccountResult,
+    error: Schema.Union([ProjectGitHubAccountError, EnvironmentAuthorizationError]),
+  },
+);
 
 const WsSourceControlCloneRepositoryRpc = Rpc.make(WS_METHODS.sourceControlCloneRepository, {
   payload: SourceControlCloneRepositoryInput,
@@ -3050,6 +3074,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPullRequestsLabelCandidatesRpc,
   WsPullRequestsSetLabelsRpc,
   WsSourceControlLookupRepositoryRpc,
+  WsSourceControlProjectGitHubAccountGetRpc,
+  WsSourceControlProjectGitHubAccountSetRpc,
   WsSourceControlCloneRepositoryRpc,
   WsSourceControlPublishRepositoryRpc,
   WsSourceControlSignInStartRpc,
