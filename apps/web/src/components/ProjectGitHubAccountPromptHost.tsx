@@ -42,6 +42,14 @@ const usePrompts = create<{
 export function requestProjectGitHubAccountPrompt(ref: ScopedProjectRef): void {
   const key = scopedProjectKey(ref);
   if (usePrompts.getState().asked.has(key)) return;
+  // The server refuses the save without Operate scope, so a prompt could only fail.
+  if (
+    !appAtomRegistry.get(
+      sourceControlEnvironment.setProjectGitHubAccount.permissionAtom(ref.environmentId),
+    )
+  ) {
+    return;
+  }
   usePrompts.setState(({ asked }) => ({ asked: new Set(asked).add(key) }));
   void queuePrompt(ref);
 }
