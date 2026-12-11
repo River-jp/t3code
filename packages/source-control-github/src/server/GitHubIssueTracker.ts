@@ -608,17 +608,18 @@ export const make = Effect.gen(function* () {
     ) =>
     (input: I) =>
       projectScope(input.cwd)(method(input)).pipe(
-        Effect.catchTag("ProjectGitHubAccountUnreadableError", (error) =>
-          Effect.fail(
-            new IssueTrackerError({
-              tracker: KIND,
-              operation,
-              reason: "failed",
-              detail: error.message,
-              cause: error,
-            }),
-          ),
-        ),
+        Effect.catchTags({
+          ProjectGitHubAccountUnreadableError: (error) =>
+            Effect.fail(
+              new IssueTrackerError({
+                tracker: KIND,
+                operation,
+                reason: "failed",
+                detail: error.message,
+                cause: error,
+              }),
+            ),
+        }),
       );
 
   return {
