@@ -164,10 +164,17 @@ function findStandaloneIssueUrl(trackers: ReadonlyArray<StandaloneIssueTrackerAp
   return null;
 }
 
-/** Lower case, so a scope keeps its cursor whichever project's spelling is read. Clients group by the leading host. */
-function listCursorKey(project: ProjectTrackerBinding): string {
+/**
+ * Lower case, so a scope keeps its cursor whichever project's spelling is read. Clients group by the leading host.
+ * A checkout whose account cannot be read keys on its own folder: it must never stand in for a
+ * readable checkout of the same repository, which reads as the host's account.
+ */
+function listCursorKey(project: SupportedProject): string {
   const scope = project.scope.toLowerCase();
   if (project.accountId !== null) return `${project.host} ${project.accountId}/${scope}`;
+  if (project.gitHubAccountError !== null) {
+    return `${project.host} ${scope} !${project.project.workspaceRoot}`;
+  }
   return project.gitHubAccount === null
     ? `${project.host} ${scope}`
     : `${project.host} ${scope} @${project.gitHubAccount}`;
@@ -185,6 +192,7 @@ function asGitHubAccount(api: IssueTrackerApi, account: string | null): IssueTra
   const as = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(effect, ProjectGitHubAccount, { _tag: "Resolved", account });
   const {
+    getIssueSummaries,
     getIssueLink,
     create,
     comment,
@@ -202,6 +210,7 @@ function asGitHubAccount(api: IssueTrackerApi, account: string | null): IssueTra
     getViewer: (input) => as(api.getViewer(input)),
     listIssues: (input) => as(api.listIssues(input)),
     getIssue: (input) => as(api.getIssue(input)),
+    getIssueSummaries: getIssueSummaries && ((input) => as(getIssueSummaries(input))),
     getComments: (input) => as(api.getComments(input)),
     getIssueLink: getIssueLink && ((input) => as(getIssueLink(input))),
     create: create && ((input) => as(create(input))),
