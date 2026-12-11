@@ -13022,6 +13022,25 @@ it.layer(layerTest)("project-local git config and work tree probe", (it) => {
         assert.notInclude(yield* fileSystem.readFileString(globalConfigPath), "octocat");
       }),
     );
+
+    it.effect("replaces a key that appears more than once", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* fileSystem.writeFileString(
+          path.join(cwd, ".git", "config"),
+          "[t3code]\n\tgithubAccount = octocat\n\tgithubAccount = hubot\n",
+          { flag: "a" },
+        );
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        yield* driver.writeLocalConfigValue({ cwd, key: configKey, value: "monalisa" });
+
+        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), "monalisa");
+      }),
+    );
   });
 
   describe("unsetLocalConfigValue", () => {

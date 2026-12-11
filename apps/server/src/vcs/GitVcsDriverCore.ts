@@ -6348,7 +6348,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       yield* executeGitWithStableDiagnostics(
         "GitVcsDriver.writeLocalConfigValue",
         input.cwd,
-        ["config", "--local", input.key, input.value],
+        ["config", "--local", "--replace-all", input.key, input.value],
         { writesSharedConfig: true },
       ).pipe(retryWhileConfigLocked);
     });
