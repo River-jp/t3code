@@ -48,6 +48,7 @@ const failingGit: Git = {
   setBranchUpstream: unexpectedGit("setBranchUpstream"),
   createBranch: unexpectedGit("createBranch"),
   writeConfigValue: unexpectedGit("writeConfigValue"),
+  writeLocalConfigValue: unexpectedGit("writeLocalConfigValue"),
   unsetLocalConfigValue: unexpectedGit("unsetLocalConfigValue"),
   switchRef: unexpectedGit("switchRef"),
 };

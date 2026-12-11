@@ -52,6 +52,7 @@ export const layer = Layer.effect(
         setBranchUpstream: git.setBranchUpstream,
         createBranch: git.createBranch,
         writeConfigValue: git.writeConfigValue,
+        writeLocalConfigValue: git.writeLocalConfigValue,
         unsetLocalConfigValue: git.unsetLocalConfigValue,
         switchRef: git.switchRef,
       },

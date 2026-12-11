@@ -147,6 +147,11 @@ export class SourceControlHost extends Context.Service<
         readonly key: string;
         readonly value: string;
       }) => Effect.Effect<void, GitCommandError>;
+      readonly writeLocalConfigValue: (input: {
+        readonly cwd: string;
+        readonly key: string;
+        readonly value: string;
+      }) => Effect.Effect<void, GitCommandError>;
       readonly unsetLocalConfigValue: (input: {
         readonly cwd: string;
         readonly key: string;

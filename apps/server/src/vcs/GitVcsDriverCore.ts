@@ -8098,7 +8098,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
 
   const unsetLocalConfigValue: GitVcsDriver.GitVcsDriver["Service"]["unsetLocalConfigValue"] =
     Effect.fn("GitVcsDriver.unsetLocalConfigValue")(function* (input) {
-      const args = ["config", "--local", "--unset", input.key];
+      const args = ["config", "--local", "--unset-all", input.key];
       yield* executeGitWithStableDiagnostics(
         "GitVcsDriver.unsetLocalConfigValue",
         input.cwd,
@@ -8109,7 +8109,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         },
       ).pipe(
         Effect.flatMap((result) =>
-          // Exit 5 is "the key was not set", which is the state an unset asks for.
+          // `--unset-all` drops every copy, so exit 5 is only "the key was not set": the state an unset asks for.
           result.exitCode === 0 || result.exitCode === 5
             ? Effect.void
             : Effect.fail(
@@ -8151,6 +8151,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       { writesSharedConfig: true },
     ).pipe(retryWhileConfigLocked);
   });
+
+  const writeLocalConfigValue: GitVcsDriver.GitVcsDriver["Service"]["writeLocalConfigValue"] =
+    Effect.fn("GitVcsDriver.writeLocalConfigValue")(function* (input) {
+      yield* executeGitWithStableDiagnostics(
+        "GitVcsDriver.writeLocalConfigValue",
+        input.cwd,
+        ["config", "--local", input.key, input.value],
+        { writesSharedConfig: true },
+      ).pipe(retryWhileConfigLocked);
+    });
 
   // `git branch` writes a remote start point's upstream itself and fails outright if the
   // config is locked, so tracking is recorded afterwards by a write that retries.
@@ -10467,6 +10477,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       return yield* withListRefsInvalidation(input.cwd, createBranch(input));
     }),
     writeConfigValue,
+    writeLocalConfigValue,
     unsetLocalConfigValue,
     removeWorktree: Effect.fnUntraced(function* (input) {
       return yield* withListRefsInvalidation(input.cwd, removeWorktree(input));
