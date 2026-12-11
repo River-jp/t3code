@@ -1,12 +1,17 @@
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ProjectGitHubAccountCandidate, ScopedProjectRef } from "@t3tools/contracts";
+import {
+  AuthOrchestrationOperateScope,
+  type ProjectGitHubAccountCandidate,
+  type ScopedProjectRef,
+} from "@t3tools/contracts";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 import { create } from "zustand";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { readEnvironmentScopeDenied } from "../state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
 import { RedactedLogin } from "./settings/SourceControlAccountSettings";
@@ -42,14 +47,9 @@ const usePrompts = create<{
 export function requestProjectGitHubAccountPrompt(ref: ScopedProjectRef): void {
   const key = scopedProjectKey(ref);
   if (usePrompts.getState().asked.has(key)) return;
-  // The server refuses the save without Operate scope, so a prompt could only fail.
-  if (
-    !appAtomRegistry.get(
-      sourceControlEnvironment.setProjectGitHubAccount.permissionAtom(ref.environmentId),
-    )
-  ) {
-    return;
-  }
+  // The server refuses the save without Operate scope, so a prompt could only fail. Only a host
+  // that has answered without the scope counts: a session still loading must not drop the prompt.
+  if (readEnvironmentScopeDenied(ref.environmentId, AuthOrchestrationOperateScope)) return;
   usePrompts.setState(({ asked }) => ({ asked: new Set(asked).add(key) }));
   void queuePrompt(ref);
 }
