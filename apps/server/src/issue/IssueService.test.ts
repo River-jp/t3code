@@ -23,6 +23,12 @@ import { PersistenceSqlError } from "../persistence/Errors.ts";
 import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import { normalizeGitRemoteUrl } from "@t3tools/shared/git";
 
+import {
+  ProjectGitHubAccount,
+  ProjectGitHubAccountResolver,
+  ProjectGitHubAccountUnreadableError,
+  effectiveAccount,
+} from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as IssueService from "./IssueService.ts";
@@ -162,6 +168,9 @@ function makeService(input: {
   readonly readBindings?: ReturnType<
     IssueTrackerBindings.IssueTrackerBindingsRepository["Service"]["list"]
   >;
+  readonly accountOf?: (
+    cwd: string,
+  ) => Effect.Effect<string | null, ProjectGitHubAccountUnreadableError>;
 }) {
   return IssueService.IssueService.pipe(
     Effect.provide(
@@ -194,6 +203,15 @@ function makeService(input: {
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
               resolve: () => Effect.succeed(null),
             }),
+            Layer.succeed(
+              ProjectGitHubAccountResolver,
+              ProjectGitHubAccountResolver.of({
+                resolve: Effect.fn("ProjectGitHubAccountResolver.resolve")(
+                  input.accountOf ?? (() => Effect.succeed(null)),
+                ),
+                invalidateAll: Effect.void,
+              }),
+            ),
           ),
         ),
       ),
@@ -1027,6 +1045,127 @@ describe("IssueService with a standalone tracker", () => {
         "old-created-recent-update",
         "new-created-older-update",
       ]);
+    }),
+  );
+});
+
+describe("IssueService with a GitHub account per checkout", () => {
+  const accountSeen = Effect.map(Effect.service(ProjectGitHubAccount), effectiveAccount);
+  const accountsByRoot =
+    (accounts: Readonly<Record<string, string | null>>) =>
+    (cwd: string): Effect.Effect<string | null, ProjectGitHubAccountUnreadableError> =>
+      cwd in accounts
+        ? Effect.succeed(accounts[cwd]!)
+        : Effect.fail(new ProjectGitHubAccountUnreadableError({ cwd, reason: "git-failed" }));
+
+  it.effect("keeps scopes, viewers and details of different accounts apart", () =>
+    Effect.gen(function* () {
+      const reads: Array<{ cwd: string; account: string | null; viewer?: string }> = [];
+      const service = yield* makeService({
+        projects: [
+          project({ id: "x", repository: "acme/web" }),
+          project({ id: "host", repository: "acme/web" }),
+        ],
+        accountOf: accountsByRoot({ "/w/x": "x", "/w/host": null }),
+        trackers: [
+          fakeTracker({
+            getViewer: () =>
+              accountSeen.pipe(Effect.map((account) => `viewer-${account ?? "host"}`)),
+            getIssue: (input) =>
+              accountSeen.pipe(
+                Effect.map((account) => {
+                  reads.push({ cwd: input.cwd, account });
+                  return issue(input.key);
+                }),
+              ),
+            listIssues: (input) =>
+              accountSeen.pipe(
+                Effect.map((account) => {
+                  reads.push({
+                    cwd: input.cwd,
+                    account,
+                    ...("viewer" in input ? { viewer: input.viewer } : {}),
+                  });
+                  return { items: [issue("1")], nextCursor: "next" };
+                }),
+              ),
+          }),
+        ],
+      });
+
+      const listed = yield* service.list({ state: "open", involvement: "assigned" });
+      expect(Object.keys(listed.nextCursors).toSorted()).toEqual([
+        "github.com acme/web",
+        "github.com acme/web @x",
+      ]);
+      expect(listed.viewers).toEqual({
+        "github.com": "viewer-host",
+        "github.com @x": "viewer-x",
+      });
+      expect(reads.toSorted((a, b) => a.cwd.localeCompare(b.cwd))).toEqual([
+        { cwd: "/w/host", account: null, viewer: "viewer-host" },
+        { cwd: "/w/x", account: "x", viewer: "viewer-x" },
+      ]);
+
+      reads.length = 0;
+      const ref = { tracker: GITHUB, host: "github.com", scope: "acme/web", key: "1" };
+      yield* service.detail({ ...ref, projectId: "x" as ProjectId });
+      yield* service.detail({ ...ref, projectId: "host" as ProjectId });
+      yield* service.detail({ ...ref, projectId: "x" as ProjectId });
+      expect(reads).toEqual([
+        { cwd: "/w/x", account: "x" },
+        { cwd: "/w/host", account: null },
+      ]);
+    }),
+  );
+
+  it.effect("leaves the tracker account id unset for a GitHub login", () =>
+    Effect.gen(function* () {
+      const service = yield* makeService({
+        projects: [project({ id: "x", repository: "acme/web" })],
+        accountOf: accountsByRoot({ "/w/x": "x" }),
+        trackers: [fakeTracker()],
+      });
+      const resolved = yield* service.projectScope("x" as ProjectId);
+      expect(resolved).toMatchObject({ host: "github.com", scope: "acme/web" });
+      expect("accountId" in resolved && resolved.accountId).toBeFalsy();
+    }),
+  );
+
+  it.effect("fails only the checkout whose account cannot be read", () =>
+    Effect.gen(function* () {
+      const reads: Array<string> = [];
+      const service = yield* makeService({
+        projects: [
+          project({ id: "bad", repository: "acme/web" }),
+          project({ id: "host", repository: "acme/api" }),
+        ],
+        accountOf: accountsByRoot({ "/w/host": null }),
+        trackers: [
+          fakeTracker({
+            listIssues: (input) =>
+              Effect.sync(() => {
+                reads.push(input.cwd);
+                return { items: [issue("1")], nextCursor: null };
+              }),
+          }),
+        ],
+      });
+      const listed = yield* service.list({ state: "open" });
+      expect(reads).toEqual(["/w/host"]);
+      expect(listed.errors.map((error) => error.projectId)).toEqual(["bad"]);
+      expect(listed.entries.map((entry) => entry.projectId)).toEqual(["host"]);
+      const detail = yield* Effect.flip(
+        service.detail({
+          tracker: GITHUB,
+          host: "github.com",
+          scope: "acme/web",
+          key: "1",
+          projectId: "bad" as ProjectId,
+        }),
+      );
+      expect(detail._tag).toBe("IssueOperationError");
+      expect(reads).toEqual(["/w/host"]);
     }),
   );
 });

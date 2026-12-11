@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import {
   IssueOperationError,
   IssueTrackerKind,
@@ -59,9 +60,15 @@ import * as IssueTrackerBindings from "../persistence/IssueTrackerBindings.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
+import {
+  ProjectGitHubAccount,
+  ProjectGitHubAccountResolver,
+  type ProjectGitHubAccountUnreadableError,
+} from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as IssueTrackerRegistry from "./IssueTrackerRegistry.ts";
 
 const DEFAULT_LIST_LIMIT = 50;
+const GITHUB_TRACKER = IssueTrackerKind.make("github");
 const SCOPE_CONCURRENCY = 4;
 // Every client polls linked issues; one shared read per window keeps them off the tracker's quota.
 const DETAIL_CACHE_TTL = Duration.seconds(30);
@@ -85,7 +92,9 @@ class DetailRead implements Equal.Equal {
 
 /** One issue as one tracker account sees it; the host's credential is the server's own. */
 function detailCacheKey(project: ProjectTrackerBinding, key: string): string {
-  return [project.tracker, project.host, project.accountId ?? "", project.scope, key]
+  const account =
+    project.accountId ?? (project.gitHubAccount === null ? "" : `@${project.gitHubAccount}`);
+  return [project.tracker, project.host, account, project.scope, key]
     .map((part) => part.toLowerCase())
     .join(" ");
 }
@@ -112,6 +121,13 @@ interface ProjectTrackerBinding {
   readonly scope: string;
   /** The standalone tracker account the scope is read with; null for git hosts and first accounts. */
   readonly accountId: IssueTrackerAccountId | null;
+  /**
+   * The GitHub account the checkout's git config names, for a GitHub tracker; null reads as the
+   * host's own account. A GitHub login does not fit `accountId`, which names standalone accounts.
+   */
+  readonly gitHubAccount: string | null;
+  /** Set when that account could not be read: the scope is never read as another account. */
+  readonly gitHubAccountError: ProjectGitHubAccountUnreadableError | null;
 }
 
 /** A project the registry has a tracker for, ready to serve reads and writes. */
@@ -131,6 +147,8 @@ function resolveGitHostBindings(
     ...binding,
     tracker: IssueTrackerKind.make(binding.tracker),
     accountId: null,
+    gitHubAccount: null,
+    gitHubAccountError: null,
   }));
 }
 
@@ -147,13 +165,54 @@ function findStandaloneIssueUrl(trackers: ReadonlyArray<StandaloneIssueTrackerAp
 /** Lower case, so a scope keeps its cursor whichever project's spelling is read. Clients group by the leading host. */
 function listCursorKey(project: ProjectTrackerBinding): string {
   const scope = project.scope.toLowerCase();
-  return project.accountId === null
+  if (project.accountId !== null) return `${project.host} ${project.accountId}/${scope}`;
+  return project.gitHubAccount === null
     ? `${project.host} ${scope}`
-    : `${project.host} ${project.accountId}/${scope}`;
+    : `${project.host} ${scope} @${project.gitHubAccount}`;
 }
 
 function viewerKey(project: ProjectTrackerBinding): string {
-  return project.accountId === null ? project.host : `${project.host} ${project.accountId}`;
+  if (project.accountId !== null) return `${project.host} ${project.accountId}`;
+  return project.gitHubAccount === null
+    ? project.host
+    : `${project.host} @${project.gitHubAccount}`;
+}
+
+/** Runs every call of a GitHub tracker as the account its checkout names. */
+function asGitHubAccount(api: IssueTrackerApi, account: string | null): IssueTrackerApi {
+  const as = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.provideService(effect, ProjectGitHubAccount, { _tag: "Resolved", account });
+  const {
+    getIssueLink,
+    create,
+    comment,
+    update,
+    setState,
+    setReaction,
+    listTemplates,
+    listCandidates,
+  } = api;
+  // Every key is required here, so a method added to IssueTrackerApi fails to compile until it
+  // is wrapped instead of silently running as whichever account the checkout resolves to.
+  const wrapped: { readonly [K in keyof IssueTrackerApi]-?: IssueTrackerApi[K] | undefined } = {
+    kind: api.kind,
+    capabilities: api.capabilities,
+    getViewer: (input) => as(api.getViewer(input)),
+    listIssues: (input) => as(api.listIssues(input)),
+    getIssue: (input) => as(api.getIssue(input)),
+    getComments: (input) => as(api.getComments(input)),
+    getIssueLink: getIssueLink && ((input) => as(getIssueLink(input))),
+    create: create && ((input) => as(create(input))),
+    comment: comment && ((input) => as(comment(input))),
+    update: update && ((input) => as(update(input))),
+    setState: setState && ((input) => as(setState(input))),
+    setReaction: setReaction && ((input) => as(setReaction(input))),
+    listTemplates: listTemplates && ((input) => as(listTemplates(input))),
+    listCandidates: listCandidates && ((input) => as(listCandidates(input))),
+  };
+  return Object.fromEntries(
+    Object.entries(wrapped).filter(([, value]) => value !== undefined),
+  ) as unknown as IssueTrackerApi;
 }
 
 function isTrackerUnusable(error: IssueTrackerError): boolean {
@@ -244,6 +303,7 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
   const bindings = yield* IssueTrackerBindings.IssueTrackerBindingsRepository;
+  const projectAccounts = yield* ProjectGitHubAccountResolver;
   const details = yield* Cache.makeWith((read: DetailRead) => read.lookup, {
     capacity: DETAIL_CACHE_CAPACITY,
     timeToLive: (exit) => (Exit.isSuccess(exit) ? DETAIL_CACHE_TTL : Duration.zero),
@@ -265,6 +325,8 @@ const make = Effect.gen(function* () {
       host,
       scope,
       accountId,
+      gitHubAccount: null,
+      gitHubAccountError: null,
     }));
   };
 
@@ -280,9 +342,25 @@ const make = Effect.gen(function* () {
       ? Effect.succeed(project.repositoryIdentity)
       : repositoryIdentities.resolve(project.workspaceRoot)
     ).pipe(
-      Effect.map((repositoryIdentity) => {
+      Effect.flatMap((repositoryIdentity) => {
         const gitHost = resolveGitHostBindings({ ...project, repositoryIdentity });
-        return [...resolveStandaloneBindings(binding), ...gitHost];
+        const standalone = resolveStandaloneBindings(binding);
+        if (!gitHost.some((candidate) => candidate.tracker === GITHUB_TRACKER)) {
+          return Effect.succeed([...standalone, ...gitHost]);
+        }
+        return projectAccounts.resolve(project.workspaceRoot).pipe(
+          Effect.result,
+          Effect.map((account) => [
+            ...standalone,
+            ...gitHost.map((candidate) =>
+              candidate.tracker !== GITHUB_TRACKER
+                ? candidate
+                : Result.isSuccess(account)
+                  ? { ...candidate, gitHubAccount: account.success }
+                  : { ...candidate, gitHubAccountError: account.failure },
+            ),
+          ]),
+        );
       }),
     );
 
@@ -356,7 +434,14 @@ const make = Effect.gen(function* () {
             else counted.projectIds.add(candidate.project.id);
             continue;
           }
-          supported.push({ ...candidate, api: asIssueTrackerAccount(api, candidate.accountId) });
+          const accountScoped = asIssueTrackerAccount(api, candidate.accountId);
+          supported.push({
+            ...candidate,
+            api:
+              candidate.tracker === GITHUB_TRACKER && candidate.gitHubAccountError === null
+                ? asGitHubAccount(accountScoped, candidate.gitHubAccount)
+                : accountScoped,
+          });
         }
         return { supported, unimplemented };
       }),
@@ -392,6 +477,8 @@ const make = Effect.gen(function* () {
               api,
               // No binding names an account, so the tracker's first one serves.
               accountId: null,
+              gitHubAccount: null,
+              gitHubAccountError: null,
               tracker: ref.tracker,
               host: api.standalone.host,
               scope: ref.scope.trim(),
@@ -429,6 +516,16 @@ const make = Effect.gen(function* () {
         const served = own ?? onHost[0];
         if (served === undefined) {
           return Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" }));
+        }
+        if (served.gitHubAccountError !== null) {
+          return Effect.fail(
+            new IssueOperationError({
+              operation: "resolveProject",
+              detail:
+                "The GitHub account saved for this project could not be read. Choose it again in Settings → Projects.",
+              cause: served.gitHubAccountError,
+            }),
+          );
         }
         return Effect.succeed({ ...served, scope, writable: own !== undefined });
       }),
@@ -471,6 +568,7 @@ const make = Effect.gen(function* () {
     // Only a narrowed listing compares against the signed-in account; `all` never reads it.
     const viewerRequests = new Map<string, Effect.Effect<string, IssueTrackerError>>();
     for (const project of involvement === "all" ? [] : scopes.values()) {
+      if (project.gitHubAccountError !== null) continue;
       const key = viewerKey(project);
       if (viewerRequests.has(key)) continue;
       const request = yield* Effect.cached(
@@ -506,6 +604,7 @@ const make = Effect.gen(function* () {
     // failed for want of a tool or credential. Otherwise a failure stays its projects' error.
     const hostAccounts = new Map<string, Set<string>>();
     for (const project of scopes.values()) {
+      if (project.gitHubAccountError !== null) continue;
       const accounts = hostAccounts.get(project.host) ?? new Set();
       hostAccounts.set(project.host, accounts.add(viewerKey(project)));
     }
@@ -524,6 +623,16 @@ const make = Effect.gen(function* () {
           // A continuation names the scopes it wants; one not named has nothing to add.
           if (continuing !== undefined && continuing[key] === undefined) return;
           const cursor = continuing?.[key];
+          if (project.gitHubAccountError !== null) {
+            if (cursor !== undefined) nextCursors[key] = cursor;
+            errors.push({
+              projectId: project.project.id,
+              projectTitle: project.project.title,
+              message:
+                "The GitHub account saved for this project could not be read. Choose it again in Settings → Projects.",
+            });
+            return;
+          }
           const filter: Effect.Effect<IssueInvolvementFilter, IssueTrackerError> =
             involvement === "all"
               ? Effect.succeed({ involvement })

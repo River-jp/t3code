@@ -14,6 +14,7 @@ import {
   IssueTrackerError,
   type StandaloneIssueTrackerApi,
 } from "@t3tools/source-control-core/server/IssueTracker";
+import { ProjectGitHubAccountResolver } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -260,6 +261,13 @@ describe("issue toolkit handlers", () => {
           Layer.mergeAll(
             projectLayer,
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+            Layer.succeed(
+              ProjectGitHubAccountResolver,
+              ProjectGitHubAccountResolver.of({
+                resolve: () => Effect.succeed(null),
+                invalidateAll: Effect.void,
+              }),
+            ),
             Layer.mock(IssueTrackerBindings.IssueTrackerBindingsRepository)({
               list: () => Effect.succeed(new Map([[PROJECT_ID, { tracker, scope: "ENG" }]])),
             }),
@@ -314,6 +322,13 @@ describe("issue toolkit handlers", () => {
           Layer.mergeAll(
             projectLayer,
             Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+            Layer.succeed(
+              ProjectGitHubAccountResolver,
+              ProjectGitHubAccountResolver.of({
+                resolve: () => Effect.succeed(null),
+                invalidateAll: Effect.void,
+              }),
+            ),
             Layer.mock(IssueTrackerBindings.IssueTrackerBindingsRepository)({
               list: () =>
                 Effect.succeed(
