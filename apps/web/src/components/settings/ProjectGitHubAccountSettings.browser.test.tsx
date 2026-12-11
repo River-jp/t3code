@@ -93,7 +93,7 @@ it("explains that a project with no remote yet applies the account once it has o
   await expect
     .element(
       screen.getByText(
-        "This project has no remote yet. The account is used once it has a GitHub remote on github.com.",
+        "This project has no remote yet. The account is used once it has a GitHub remote on github.com; a remote on another host needs a different account.",
       ),
     )
     .toBeInTheDocument();

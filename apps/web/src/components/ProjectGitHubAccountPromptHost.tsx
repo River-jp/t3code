@@ -43,8 +43,7 @@ const usePrompts = create<{
 /**
  * Offers a newly added project the choice of GitHub account, when its checkout has a GitHub
  * remote or none yet, no account is chosen yet, and more than one account is signed in on that
- * host. A project whose repository the default account publishes must not be offered this: the
- * repository, its owner and the push all use the default credential.
+ * host.
  */
 export function requestProjectGitHubAccountPrompt(ref: ScopedProjectRef): void {
   const key = scopedProjectKey(ref);
