@@ -7,16 +7,20 @@ import { page } from "vite-plus/test/browser";
 // The popup sits above the dialog's backdrop only with the app's styles.
 import "~/index.css";
 
-const state = vi.hoisted(() => ({
-  result: null as unknown as ProjectGitHubAccountResult,
-  read: vi.fn(),
-  set: vi.fn(),
-}));
+const state = await vi.hoisted(async () => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    result: null as unknown as ProjectGitHubAccountResult,
+    allowed: Atom.make(true),
+    read: vi.fn(),
+    set: vi.fn(),
+  };
+});
 
 vi.mock(import("../state/sourceControl"), () => ({
   sourceControlEnvironment: {
     projectGitHubAccount: (request: unknown) => request,
-    setProjectGitHubAccount: "set",
+    setProjectGitHubAccount: { permissionAtom: () => state.allowed },
   } as never,
 }));
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (importOriginal) => ({
@@ -31,6 +35,7 @@ vi.mock(import("../state/use-atom-command"), async (importOriginal) => ({
   useAtomCommand: (() => state.set) as never,
 }));
 
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { newProjectId } from "../lib/utils";
 import { render } from "../../test/render";
 import {
@@ -53,6 +58,7 @@ const twoAccounts: ProjectGitHubAccountResult = {
 
 async function setup(result: ProjectGitHubAccountResult) {
   state.result = result;
+  appAtomRegistry.set(state.allowed, true);
   state.read.mockReset();
   state.set.mockReset().mockResolvedValue({ _tag: "Success" });
   return await render(<ProjectGitHubAccountPromptHost />);
@@ -108,5 +114,13 @@ it.each([
   await using _screen = await setup({ ...twoAccounts, ...change });
   requestProjectGitHubAccountPrompt(newRef());
   await vi.waitFor(() => expect(state.read).toHaveBeenCalledOnce());
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("does not ask a client that may not change the account", async () => {
+  await using _screen = await setup(twoAccounts);
+  appAtomRegistry.set(state.allowed, false);
+  requestProjectGitHubAccountPrompt(newRef());
+  expect(state.read).not.toHaveBeenCalled();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
