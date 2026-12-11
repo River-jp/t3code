@@ -9,6 +9,7 @@ import type {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  pullRequestEntryViewer,
   pullRequestHostActions,
   largestPullRequestReadCount,
   pullRequestQuickActions,
@@ -757,6 +758,24 @@ describe('who "I" am, per server', () => {
       filterPullRequestsByInvolvement(merged.entries, merged.viewers, "authored").map(
         (row) => row.number,
       ),
+    ).toEqual([1]);
+  });
+});
+
+describe("the account a row was read as", () => {
+  const byBilal = { login: "Bilal", name: null, avatarUrl: null };
+
+  it("prefers the viewer the row names over the host's", () => {
+    const entries = [
+      entry({ number: 1, author: byBilal, viewer: "Bilal" }),
+      entry({ number: 2, author: byBilal }),
+    ];
+    const viewers = { "github.com": "Octocat" };
+
+    expect(pullRequestEntryViewer(entries[0]!, viewers)).toBe("bilal");
+    expect(pullRequestEntryViewer(entries[1]!, viewers)).toBe("octocat");
+    expect(
+      filterPullRequestsByInvolvement(entries, viewers, "authored").map((row) => row.number),
     ).toEqual([1]);
   });
 });

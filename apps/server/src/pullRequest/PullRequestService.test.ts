@@ -38,6 +38,12 @@ import {
   type ProviderCheckReference,
   type PullRequestProviderApi,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
+import {
+  ProjectGitHubAccount,
+  ProjectGitHubAccountResolver,
+  ProjectGitHubAccountUnreadableError,
+  effectiveAccount,
+} from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.ts";
 import * as PullRequestService from "./PullRequestService.ts";
 import * as PullRequestReadCache from "./PullRequestReadCache.ts";
@@ -328,6 +334,9 @@ function makeService(input: {
   readonly resolveHandle?: SourceControlProviderRegistry.SourceControlProviderRegistry["Service"]["resolveHandle"];
   readonly resolveRepositoryIdentity?: RepositoryIdentityResolver.RepositoryIdentityResolver["Service"]["resolve"];
   readonly onProjectRead?: () => void;
+  readonly accountOf?: (
+    cwd: string,
+  ) => Effect.Effect<string | null, ProjectGitHubAccountUnreadableError>;
 }) {
   // Build in the test scope; per-call Effect.provide would close the marks database on service acquisition.
   return Effect.flatMap(
@@ -366,6 +375,15 @@ function makeService(input: {
         Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({
           resolve: input.resolveRepositoryIdentity ?? (() => Effect.succeed(null)),
         }),
+        Layer.succeed(
+          ProjectGitHubAccountResolver,
+          ProjectGitHubAccountResolver.of({
+            resolve: Effect.fn("ProjectGitHubAccountResolver.resolve")(
+              input.accountOf ?? (() => Effect.succeed(null)),
+            ),
+            invalidateAll: Effect.void,
+          }),
+        ),
         SourceControlRateLimit.layer,
         PullRequestFilesViewed.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
         Layer.effect(PullRequestReadCache.PullRequestReadCache, PullRequestReadCache.make).pipe(
@@ -6000,4 +6018,320 @@ it.effect.each(["expiry", "commit expiry", "cache hit", "commit cache hit", "ref
       assert.strictEqual(error.reason, "not-found");
       assert.strictEqual(diffReads, 2);
     }),
+);
+
+const accountSeen = Effect.map(Effect.service(ProjectGitHubAccount), effectiveAccount);
+
+const unreadableAccount = (cwd: string) =>
+  new ProjectGitHubAccountUnreadableError({ cwd, reason: "git-failed" });
+
+const accountsByRoot =
+  (accounts: Readonly<Record<string, string | null>>) =>
+  (cwd: string): Effect.Effect<string | null, ProjectGitHubAccountUnreadableError> =>
+    cwd in accounts ? Effect.succeed(accounts[cwd]!) : Effect.fail(unreadableAccount(cwd));
+
+const asAccountViewer = (unsigned: ReadonlyArray<string | null> = []) =>
+  accountSeen.pipe(
+    Effect.flatMap((account) =>
+      unsigned.includes(account)
+        ? Effect.fail(unusable(SourceControlProviderKind.make("github"), "unauthenticated"))
+        : Effect.succeed(account === null ? "host-user" : `user-${account}`),
+    ),
+  );
+
+it.effect(
+  "reads checkouts with different accounts as separate groups, each as its own viewer",
+  () =>
+    Effect.gen(function* () {
+      const reads: Array<{ cwd: string; account: string | null; viewer: string }> = [];
+      const service = yield* makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/x", repository: "acme/web" }),
+          project({ id: "p2", title: "api", workspaceRoot: "/y", repository: "acme/api" }),
+          project({ id: "p3", title: "docs", workspaceRoot: "/host", repository: "acme/docs" }),
+        ],
+        accountOf: accountsByRoot({ "/x": "x", "/y": "y", "/host": null }),
+        providers: [
+          fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+            getViewer: () => asAccountViewer(),
+            listChangeRequests: (input) =>
+              accountSeen.pipe(
+                Effect.map((account) => {
+                  reads.push({ cwd: input.cwd, account, viewer: input.viewer });
+                  return {
+                    items: [changeRequest(1, "2026-07-02T00:00:00Z")],
+                    truncated: false,
+                    continues: false,
+                  };
+                }),
+              ),
+          }),
+        ],
+      });
+      const result = yield* service.list({ state: "open" });
+      assert.deepStrictEqual(
+        reads.toSorted((left, right) => left.cwd.localeCompare(right.cwd)),
+        [
+          { cwd: "/host", account: null, viewer: "host-user" },
+          { cwd: "/x", account: "x", viewer: "user-x" },
+          { cwd: "/y", account: "y", viewer: "user-y" },
+        ],
+      );
+      const viewerOf = Object.fromEntries(
+        result.entries.map((entry) => [entry.projectId, entry.viewer]),
+      );
+      assert.deepStrictEqual(viewerOf, { p1: "user-x", p2: "user-y", p3: "host-user" });
+      assert.deepStrictEqual(result.viewers, { "github.com": "host-user" });
+      assert.deepStrictEqual(Object.keys(result.nextCursors), []);
+    }),
+);
+
+it.effect("sends checkouts with different accounts to a batched read as separate groups", () =>
+  Effect.gen(function* () {
+    const reads: Array<{
+      account: string | null;
+      viewer: string;
+      repositories: ReadonlyArray<string>;
+    }> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "web", workspaceRoot: "/x", repository: "acme/web" }),
+        project({ id: "p2", title: "api", workspaceRoot: "/y", repository: "acme/api" }),
+      ],
+      accountOf: accountsByRoot({ "/x": "x", "/y": "y" }),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getViewer: () => asAccountViewer(),
+          listChangeRequestsAcross: (input) =>
+            accountSeen.pipe(
+              Effect.map((account) => {
+                reads.push({
+                  account,
+                  viewer: input.viewer,
+                  repositories: input.repositories,
+                });
+                return { items: [], truncated: false, unresolved: [] };
+              }),
+            ),
+        }),
+      ],
+    });
+    yield* service.list({ state: "open" });
+    assert.deepStrictEqual(
+      reads.toSorted((left, right) => (left.account ?? "").localeCompare(right.account ?? "")),
+      [
+        { account: "x", viewer: "user-x", repositories: ["acme/web"] },
+        { account: "y", viewer: "user-y", repositories: ["acme/api"] },
+      ],
+    );
+  }),
+);
+
+it.effect("keeps both clones of one repository when they follow different accounts", () =>
+  Effect.gen(function* () {
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "clone", workspaceRoot: "/x", repository: "acme/web" }),
+        project({ id: "p2", title: "other clone", workspaceRoot: "/host", repository: "acme/web" }),
+      ],
+      accountOf: accountsByRoot({ "/x": "x", "/host": null }),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getViewer: () => asAccountViewer(),
+          listChangeRequests: () =>
+            Effect.succeed({
+              items: [changeRequest(1, "2026-07-02T00:00:00Z")],
+              truncated: true,
+              continues: true,
+            }),
+        }),
+      ],
+    });
+    const result = yield* service.list({ state: "open" });
+    assert.deepStrictEqual(result.entries.map((entry) => entry.projectId).toSorted(), ["p1", "p2"]);
+    assert.deepStrictEqual(Object.keys(result.nextCursors).toSorted(), [
+      "github.com acme/web",
+      "github.com acme/web @x",
+    ]);
+  }),
+);
+
+it.effect(
+  "reads a checkout's own account when the host's account is signed out, and finishes",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/x", repository: "acme/web" }),
+          project({ id: "p2", title: "api", workspaceRoot: "/host", repository: "acme/api" }),
+        ],
+        accountOf: accountsByRoot({ "/x": "x", "/host": null }),
+        providers: [
+          fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+            getViewer: () => asAccountViewer([null]),
+            listChangeRequests: (input) =>
+              Effect.succeed(
+                input.cursor === undefined
+                  ? {
+                      items: [changeRequest(2, "2026-07-02T00:00:00Z")],
+                      truncated: true,
+                      continues: true,
+                    }
+                  : { items: [], truncated: false, continues: false },
+              ),
+          }),
+        ],
+      });
+      const first = yield* service.list({ state: "open", limit: 1 });
+      assert.deepStrictEqual(
+        first.entries.map((entry) => [entry.projectId, entry.viewer]),
+        [["p1", "user-x"]],
+      );
+      assert.deepStrictEqual(
+        first.providers.map((provider) => provider.configured),
+        [true],
+      );
+      assert.deepStrictEqual(Object.keys(first.nextCursors), ["github.com acme/web @x"]);
+      const second = yield* service.list({ state: "open", limit: 1, cursors: first.nextCursors });
+      assert.isFalse(second.truncated);
+      assert.deepStrictEqual(second.nextCursors, {});
+    }),
+);
+
+it.effect("lists a checkout whose account cannot be read as an error and never reads it", () =>
+  Effect.gen(function* () {
+    const reads: Array<string> = [];
+    const service = yield* makeService({
+      projects: [
+        project({ id: "p1", title: "web", workspaceRoot: "/bad", repository: "acme/web" }),
+        project({ id: "p2", title: "api", workspaceRoot: "/host", repository: "acme/api" }),
+      ],
+      accountOf: accountsByRoot({ "/host": null }),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getViewer: () => asAccountViewer(),
+          listChangeRequests: (input) =>
+            Effect.sync(() => {
+              reads.push(input.cwd);
+              return {
+                items: [changeRequest(1, "2026-07-02T00:00:00Z")],
+                truncated: false,
+                continues: false,
+              };
+            }),
+        }),
+      ],
+    });
+    const result = yield* service.list({ state: "open" });
+    assert.deepStrictEqual(reads, ["/host"]);
+    assert.deepStrictEqual(
+      result.errors.map((error) => error.projectId),
+      ["p1"],
+    );
+    assert.deepStrictEqual(
+      result.entries.map((entry) => entry.projectId),
+      ["p2"],
+    );
+  }),
+);
+
+it.effect(
+  "refuses a read for a checkout whose account cannot be read, without routing around it",
+  () =>
+    Effect.gen(function* () {
+      const calls: Array<string> = [];
+      const service = yield* makeService({
+        projects: [
+          project({ id: "p1", title: "web", workspaceRoot: "/bad", repository: "acme/web" }),
+          project({ id: "p2", title: "other", workspaceRoot: "/host", repository: "acme/other" }),
+        ],
+        accountOf: accountsByRoot({ "/host": null }),
+        providers: [
+          fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+            getChangeRequest: (input) =>
+              Effect.sync(() => {
+                calls.push(input.cwd);
+                return hostedChangeRequest("Body");
+              }),
+          }),
+        ],
+      });
+      const own = { projectId: "p1" as ProjectId, repository: "acme/web", number: 1 };
+      const error = yield* service.detail(own).pipe(Effect.flip);
+      assert.strictEqual(error._tag, "PullRequestOperationError");
+      const viaHost = yield* service
+        .detail({ ...own, repository: "acme/other", host: "github.com" })
+        .pipe(Effect.flip);
+      assert.strictEqual(viaHost._tag, "PullRequestOperationError");
+      assert.deepStrictEqual(calls, []);
+    }),
+);
+
+it.effect("routes a read through another checkout only when it follows the same account", () =>
+  Effect.gen(function* () {
+    const calls: Array<{ cwd: string; account: string | null }> = [];
+    const makeFor = (accounts: Readonly<Record<string, string | null>>) =>
+      makeService({
+        projects: [
+          project({ id: "p", title: "web", workspaceRoot: "/p", repository: "acme/web" }),
+          project({ id: "q", title: "other", workspaceRoot: "/q", repository: "acme/other" }),
+        ],
+        accountOf: accountsByRoot(accounts),
+        providers: [
+          fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+            getChangeRequest: (input) =>
+              accountSeen.pipe(
+                Effect.map((account) => {
+                  calls.push({ cwd: input.cwd, account });
+                  return hostedChangeRequest("Body");
+                }),
+              ),
+          }),
+        ],
+      });
+    const ref = {
+      projectId: "p" as ProjectId,
+      repository: "acme/other",
+      host: "github.com",
+      number: 1,
+    };
+
+    const different = yield* makeFor({ "/p": "x", "/q": "y" });
+    yield* different.detail(ref);
+    assert.deepStrictEqual(calls.splice(0), [{ cwd: "/p", account: "x" }]);
+
+    const same = yield* makeFor({ "/p": "x", "/q": "x" });
+    yield* same.detail(ref);
+    assert.deepStrictEqual(calls.splice(0), [{ cwd: "/q", account: "x" }]);
+  }),
+);
+
+it.effect("does not serve a read made as one account to the same checkout under another", () =>
+  Effect.gen(function* () {
+    let account: string | null = "x";
+    const calls: Array<string | null> = [];
+    const service = yield* makeService({
+      projects: [project({ id: "p", title: "web", workspaceRoot: "/p", repository: "acme/web" })],
+      accountOf: () => Effect.sync(() => account),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          getChangeRequest: () =>
+            accountSeen.pipe(
+              Effect.map((seen) => {
+                calls.push(seen);
+                return hostedChangeRequest("Body");
+              }),
+            ),
+        }),
+      ],
+    });
+    const ref = { projectId: "p" as ProjectId, repository: "acme/web", number: 1 };
+    yield* service.detail(ref);
+    yield* service.detail(ref);
+    account = "y";
+    yield* service.detail(ref);
+    account = null;
+    yield* service.detail(ref);
+    assert.deepStrictEqual(calls, ["x", "y", null]);
+  }),
 );

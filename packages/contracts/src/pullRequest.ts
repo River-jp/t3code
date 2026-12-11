@@ -393,6 +393,8 @@ export const PullRequestListEntry = Schema.Struct({
   checksState: Schema.optional(PullRequestChecksState),
   /** Absent where the host has no private pull requests or names no visibility. */
   visibility: Schema.optional(PullRequestVisibility),
+  /** The signed-in account this row was read as, where `PullRequestListResult.viewers` has no single answer for its host. */
+  viewer: Schema.optional(TrimmedNonEmptyString),
 });
 export type PullRequestListEntry = typeof PullRequestListEntry.Type;
 
