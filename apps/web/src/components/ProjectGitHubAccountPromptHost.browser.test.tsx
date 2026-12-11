@@ -7,21 +7,22 @@ import { page } from "vite-plus/test/browser";
 // The popup sits above the dialog's backdrop only with the app's styles.
 import "~/index.css";
 
-const state = await vi.hoisted(async () => {
-  const { Atom } = await import("effect/reactivity");
-  return {
-    result: null as unknown as ProjectGitHubAccountResult,
-    allowed: Atom.make(true),
-    read: vi.fn(),
-    set: vi.fn(),
-  };
-});
+const state = vi.hoisted(() => ({
+  result: null as unknown as ProjectGitHubAccountResult,
+  // Only a host that has answered without the scope denies; a pending session does not.
+  denied: false,
+  read: vi.fn(),
+  set: vi.fn(),
+}));
 
 vi.mock(import("../state/sourceControl"), () => ({
   sourceControlEnvironment: {
     projectGitHubAccount: (request: unknown) => request,
-    setProjectGitHubAccount: { permissionAtom: () => state.allowed },
   } as never,
+}));
+vi.mock(import("../state/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  readEnvironmentScopeDenied: (() => state.denied) as never,
 }));
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -35,7 +36,6 @@ vi.mock(import("../state/use-atom-command"), async (importOriginal) => ({
   useAtomCommand: (() => state.set) as never,
 }));
 
-import { appAtomRegistry } from "../rpc/atomRegistry";
 import { newProjectId } from "../lib/utils";
 import { render } from "../../test/render";
 import {
@@ -58,7 +58,7 @@ const twoAccounts: ProjectGitHubAccountResult = {
 
 async function setup(result: ProjectGitHubAccountResult) {
   state.result = result;
-  appAtomRegistry.set(state.allowed, true);
+  state.denied = false;
   state.read.mockReset();
   state.set.mockReset().mockResolvedValue({ _tag: "Success" });
   return await render(<ProjectGitHubAccountPromptHost />);
@@ -119,7 +119,7 @@ it.each([
 
 it("does not ask a client that may not change the account", async () => {
   await using _screen = await setup(twoAccounts);
-  appAtomRegistry.set(state.allowed, false);
+  state.denied = true;
   requestProjectGitHubAccountPrompt(newRef());
   expect(state.read).not.toHaveBeenCalled();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
