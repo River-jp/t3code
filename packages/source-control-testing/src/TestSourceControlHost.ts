@@ -38,6 +38,8 @@ const failingGit: Git = {
   resolveCommit: unexpectedGit("resolveCommit"),
   remotes: unexpectedGit("remotes"),
   readConfigValue: unexpectedGit("readConfigValue"),
+  readLocalConfigValue: unexpectedGit("readLocalConfigValue"),
+  probeWorkTree: unexpectedGit("probeWorkTree"),
   resolvePrimaryRemoteName: unexpectedGit("resolvePrimaryRemoteName"),
   ensureRemote: unexpectedGit("ensureRemote"),
   listLocalBranchNames: unexpectedGit("listLocalBranchNames"),
@@ -46,6 +48,7 @@ const failingGit: Git = {
   setBranchUpstream: unexpectedGit("setBranchUpstream"),
   createBranch: unexpectedGit("createBranch"),
   writeConfigValue: unexpectedGit("writeConfigValue"),
+  unsetLocalConfigValue: unexpectedGit("unsetLocalConfigValue"),
   switchRef: unexpectedGit("switchRef"),
 };
 

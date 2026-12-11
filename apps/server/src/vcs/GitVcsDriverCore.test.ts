@@ -12929,3 +12929,221 @@ it.layer(layerTest)("resolveBranchName", (it) => {
     }),
   );
 });
+
+it.layer(layerTest)("project-local git config and work tree probe", (it) => {
+  const configKey = "t3code.githubAccount";
+
+  const withGlobalConfig = <A, E, R>(globalConfigPath: string, effect: Effect.Effect<A, E, R>) =>
+    Effect.flatMap(HostProcess.Environment, (env) =>
+      effect.pipe(
+        Effect.provideService(HostProcess.Environment, {
+          ...env,
+          GIT_CONFIG_GLOBAL: globalConfigPath,
+        }),
+      ),
+    );
+
+  describe("readLocalConfigValue", () => {
+    it.effect("returns null when the key is unset and the value when it is set", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), null);
+
+        yield* driver.writeConfigValue({ cwd, key: configKey, value: "octocat" });
+        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), "octocat");
+      }),
+    );
+
+    it.effect("does not read global config", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const globalConfigPath = path.join(yield* makeTmpDir("git-global-config-"), "gitconfig");
+        yield* fileSystem.writeFileString(
+          globalConfigPath,
+          "[t3code]\n\tgithubAccount = from-global\n",
+        );
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        yield* withGlobalConfig(
+          globalConfigPath,
+          Effect.gen(function* () {
+            assert.equal(
+              yield* driver.readConfigValue(cwd, configKey),
+              "from-global",
+              "control: a plain read sees the global value",
+            );
+            assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), null);
+          }),
+        );
+      }),
+    );
+
+    it.effect("fails on an exit code other than 0 or 1", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* fileSystem.writeFileString(path.join(cwd, ".git", "config"), "[broken\n", {
+          flag: "a",
+        });
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        const error = yield* driver.readLocalConfigValue(cwd, configKey).pipe(Effect.flip);
+
+        assert.instanceOf(error, GitCommandError);
+      }),
+    );
+  });
+
+  describe("unsetLocalConfigValue", () => {
+    it.effect("succeeds when the key is not set", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        yield* driver.unsetLocalConfigValue({ cwd, key: configKey });
+
+        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), null);
+      }),
+    );
+
+    it.effect("removes a value that is set", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        yield* driver.writeConfigValue({ cwd, key: configKey, value: "octocat" });
+
+        yield* driver.unsetLocalConfigValue({ cwd, key: configKey });
+
+        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), null);
+      }),
+    );
+
+    it.effect("retries while another process holds the config lock", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const setup = yield* GitVcsDriver.GitVcsDriver;
+        yield* setup.writeConfigValue({ cwd, key: configKey, value: "octocat" });
+        const lockPath = path.join(cwd, ".git", "config.lock");
+        yield* fileSystem.writeFileString(lockPath, "");
+        const { driver, failures } = yield* makeDriverReleasingLock(
+          (args) => args.includes("--unset"),
+          lockPath,
+        );
+
+        yield* TestClock.withLive(driver.unsetLocalConfigValue({ cwd, key: configKey }));
+
+        assert.equal(yield* Ref.get(failures), 1);
+        assert.equal(yield* setup.readLocalConfigValue(cwd, configKey), null);
+      }),
+    );
+  });
+
+  describe("probeWorkTree", () => {
+    it.effect("reports a path that does not exist as Missing", () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const cwd = path.join(yield* makeTmpDir(), "gone");
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        assert.deepEqual(yield* driver.probeWorkTree(cwd), { _tag: "Missing" });
+      }),
+    );
+
+    it.effect("reports a folder that is not a repository as NotRepository", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        assert.deepEqual(yield* driver.probeWorkTree(cwd), { _tag: "NotRepository" });
+      }),
+    );
+
+    it.effect("reports a repository root with atRoot true", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        assert.deepEqual(yield* driver.probeWorkTree(cwd), { _tag: "Repository", atRoot: true });
+      }),
+    );
+
+    it.effect("reports a subdirectory with atRoot false", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const nested = path.join(cwd, "packages", "app");
+        yield* fileSystem.makeDirectory(nested, { recursive: true });
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        assert.deepEqual(yield* driver.probeWorkTree(nested), {
+          _tag: "Repository",
+          atRoot: false,
+        });
+      }),
+    );
+
+    it.effect("reports the inside of the git directory as NotRepository", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const path = yield* Path.Path;
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+
+        assert.deepEqual(yield* driver.probeWorkTree(path.join(cwd, ".git")), {
+          _tag: "NotRepository",
+        });
+      }),
+    );
+
+    it.effect("fails rather than reporting NotRepository on a dubious ownership error", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        yield* initRepoWithCommit(cwd);
+        const delegate = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const spawner = ChildProcessSpawner.make((command) =>
+          Effect.gen(function* () {
+            if (
+              ChildProcess.isStandardCommand(command) &&
+              command.args.map(String).includes("--is-inside-work-tree")
+            ) {
+              return ChildProcessSpawner.makeHandle({
+                ...makeNonRepositoryHandle(),
+                stderr: Stream.encodeText(
+                  Stream.make(
+                    "fatal: detected dubious ownership in repository at 'X:/repo'\nTo add an exception for this directory, call:",
+                  ),
+                ),
+              });
+            }
+            return yield* delegate.spawn(command);
+          }),
+        );
+        const driver = yield* makeGitVcsDriverCore().pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Effect.provide(layerServerConfig),
+        );
+
+        const error = yield* driver.probeWorkTree(cwd).pipe(Effect.flip);
+
+        assert.instanceOf(error, GitCommandError);
+        assert.equal(error.exitCode, 128);
+      }),
+    );
+  });
+});

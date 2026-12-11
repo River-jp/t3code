@@ -42,6 +42,8 @@ export const layer = Layer.effect(
         remotes: (cwd) =>
           vcsRegistry.resolve({ cwd }).pipe(Effect.map((handle) => handle.driver.listRemotes(cwd))),
         readConfigValue: git.readConfigValue,
+        readLocalConfigValue: git.readLocalConfigValue,
+        probeWorkTree: git.probeWorkTree,
         resolvePrimaryRemoteName: git.resolvePrimaryRemoteName,
         ensureRemote: git.ensureRemote,
         listLocalBranchNames: git.listLocalBranchNames,
@@ -50,6 +52,7 @@ export const layer = Layer.effect(
         setBranchUpstream: git.setBranchUpstream,
         createBranch: git.createBranch,
         writeConfigValue: git.writeConfigValue,
+        unsetLocalConfigValue: git.unsetLocalConfigValue,
         switchRef: git.switchRef,
       },
     });

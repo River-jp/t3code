@@ -1610,6 +1610,22 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     execute,
   });
 
+  const gitExitFailure = (
+    context: { readonly operation: string; readonly cwd: string; readonly args: readonly string[] },
+    result: GitVcsDriver.ExecuteGitResult,
+    fallbackErrorDetail?: string,
+  ) => {
+    const reason = classifyGitFailure(result.stderr);
+    return new GitCommandError({
+      ...gitCommandContext(context),
+      ...(reason === null ? {} : { reason }),
+      detail: fallbackErrorDetail ?? gitFailureDetail(reason),
+      ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
+      stdoutLength: result.stdout.length,
+      stderrLength: result.stderr.length,
+    });
+  };
+
   const executeGit = (
     operation: string,
     cwd: string,
@@ -1635,22 +1651,10 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       ...(options.writesSharedConfig ? { writesSharedConfig: true } : {}),
       ...(options.pushes ? { pushes: true } : {}),
     }).pipe(
-      Effect.flatMap((result) => {
-        if (options.allowNonZeroExit || result.exitCode === 0) {
-          return Effect.succeed(result);
-        }
-        const reason = classifyGitFailure(result.stderr);
-        return Effect.fail(
-          new GitCommandError({
-            ...gitCommandContext({ operation, cwd, args }),
-            ...(reason === null ? {} : { reason }),
-            detail: options.fallbackErrorDetail ?? gitFailureDetail(reason),
-            ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
-            stdoutLength: result.stdout.length,
-            stderrLength: result.stderr.length,
-          }),
-        );
-      }),
+      Effect.filterOrFail(
+        (result) => options.allowNonZeroExit === true || result.exitCode === 0,
+        (result) => gitExitFailure({ operation, cwd, args }, result, options.fallbackErrorDetail),
+      ),
     );
 
   const executeGitWithStableDiagnostics = (
@@ -6265,6 +6269,69 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       }),
     );
 
+  // `--local` keeps global and system config out of it. Exit 1 is only "key not set".
+  const readLocalConfigValue: GitVcsDriver.GitVcsDriver["Service"]["readLocalConfigValue"] =
+    Effect.fn("GitVcsDriver.readLocalConfigValue")(function* (cwd, key) {
+      const args = ["config", "--local", "--get", key];
+      const result = yield* executeGitWithStableDiagnostics(
+        "GitVcsDriver.readLocalConfigValue",
+        cwd,
+        args,
+        { allowNonZeroExit: true },
+      );
+      if (result.exitCode === 0) return trimAsciiWhitespace(result.stdout);
+      if (result.exitCode === 1) return null;
+      return yield* gitExitFailure(
+        { operation: "GitVcsDriver.readLocalConfigValue", cwd, args },
+        result,
+      );
+    });
+
+  const unsetLocalConfigValue: GitVcsDriver.GitVcsDriver["Service"]["unsetLocalConfigValue"] =
+    Effect.fn("GitVcsDriver.unsetLocalConfigValue")(function* (input) {
+      const args = ["config", "--local", "--unset", input.key];
+      yield* executeGitWithStableDiagnostics(
+        "GitVcsDriver.unsetLocalConfigValue",
+        input.cwd,
+        args,
+        {
+          allowNonZeroExit: true,
+          writesSharedConfig: true,
+        },
+      ).pipe(
+        Effect.flatMap((result) =>
+          // Exit 5 is "the key was not set", which is the state an unset asks for.
+          result.exitCode === 0 || result.exitCode === 5
+            ? Effect.void
+            : Effect.fail(
+                gitExitFailure(
+                  { operation: "GitVcsDriver.unsetLocalConfigValue", cwd: input.cwd, args },
+                  result,
+                ),
+              ),
+        ),
+        retryWhileConfigLocked,
+      );
+    });
+
+  const probeWorkTree: GitVcsDriver.GitVcsDriver["Service"]["probeWorkTree"] = Effect.fn(
+    "GitVcsDriver.probeWorkTree",
+  )(function* (cwd) {
+    const present = yield* fileSystem.exists(cwd).pipe(Effect.orElseSucceed(() => true));
+    if (!present) return { _tag: "Missing" } as const;
+    const args = ["rev-parse", "--is-inside-work-tree", "--show-prefix"];
+    const result = yield* executeGitWithStableDiagnostics("GitVcsDriver.probeWorkTree", cwd, args, {
+      allowNonZeroExit: true,
+    });
+    if (result.exitCode !== 0) {
+      if (isNonRepositoryGitStderr(result.stderr)) return { _tag: "NotRepository" } as const;
+      return yield* gitExitFailure({ operation: "GitVcsDriver.probeWorkTree", cwd, args }, result);
+    }
+    const [inside = "", prefix = ""] = result.stdout.split("\n").map(trimAsciiWhitespace);
+    if (inside !== "true") return { _tag: "NotRepository" } as const;
+    return { _tag: "Repository", atRoot: prefix.length === 0 } as const;
+  });
+
   const writeConfigValue: GitVcsDriver.GitVcsDriver["Service"]["writeConfigValue"] = Effect.fn(
     "writeConfigValue",
   )(function* (input) {
@@ -8410,6 +8477,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     getReviewDiffPreview,
     getReviewDiffFileContents,
     readConfigValue,
+    readLocalConfigValue,
+    probeWorkTree,
     readBranchBase,
     resolveBranchName,
     listRefs,
@@ -8466,6 +8535,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       return yield* withListRefsInvalidation(input.cwd, createBranch(input));
     }),
     writeConfigValue,
+    unsetLocalConfigValue,
     removeWorktree: Effect.fnUntraced(function* (input) {
       return yield* withListRefsInvalidation(input.cwd, removeWorktree(input));
     }),
