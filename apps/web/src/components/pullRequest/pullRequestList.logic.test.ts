@@ -769,14 +769,16 @@ describe("the account a row was read as", () => {
     const entries = [
       entry({ number: 1, author: byBilal, viewer: "Bilal" }),
       entry({ number: 2, author: byBilal }),
+      entry({ number: 3, author: byBilal, host: "ghe.example.com", viewer: "Bilal" }),
     ];
     const viewers = { "github.com": "Octocat" };
 
     expect(pullRequestEntryViewer(entries[0]!, viewers)).toBe("bilal");
     expect(pullRequestEntryViewer(entries[1]!, viewers)).toBe("octocat");
+    expect(pullRequestEntryViewer(entries[2]!, viewers)).toBe("bilal");
     expect(
       filterPullRequestsByInvolvement(entries, viewers, "authored").map((row) => row.number),
-    ).toEqual([1]);
+    ).toEqual([1, 3]);
   });
 });
 
