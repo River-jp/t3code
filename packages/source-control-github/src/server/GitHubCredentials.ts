@@ -141,6 +141,11 @@ export function isGitHubHost(host: string): boolean {
   return HOSTNAME.test(host);
 }
 
+/** The host a bare repository name or a first publish lands on: GH_HOST, else github.com. */
+export function defaultGitHubHost(env: Readonly<Record<string, string | undefined>>): string {
+  return env.GH_HOST?.trim().toLowerCase() || "github.com";
+}
+
 function isGitHubDotCom(host: string): boolean {
   return host === "github.com" || host.endsWith(".ghe.com");
 }

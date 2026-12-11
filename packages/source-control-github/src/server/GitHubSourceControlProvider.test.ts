@@ -1514,6 +1514,38 @@ describe("GitHubSourceControlProvider project account", () => {
     }).pipe(Effect.provide(Layer.merge(layer, NodeServices.layer)));
   });
 
+  it.effect(
+    "creates a repository with the host-level credential, not the checkout's account",
+    () => {
+      const seen: Array<string | null> = [];
+      const { layer, projectCredentialReads } = harness({
+        remotes: "",
+        projectAccount: "x",
+        api: {
+          rest: (input) =>
+            seenAccount.pipe(
+              Effect.map((account) => {
+                seen.push(account);
+                return input.path === "user"
+                  ? restResponse({ login: "me" })
+                  : restResponse({
+                      full_name: "me/new",
+                      html_url: "https://github.com/me/new",
+                      ssh_url: "git@github.com:me/new.git",
+                    });
+              }),
+            ),
+        },
+      });
+      return Effect.gen(function* () {
+        const gh = yield* GitHubSourceControlProvider.make;
+        yield* gh.createRepository({ cwd: "/repo", repository: "me/new", visibility: "private" });
+        assert.deepStrictEqual(seen, [null, null]);
+        assert.deepStrictEqual(projectCredentialReads, []);
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
   it.effect("fails closed when the checkout's account cannot be read", () => {
     const { layer, projectCredentialReads } = harness({
       remotes: remotesOutput(["origin", "git@github.com:acme/web.git"]),
