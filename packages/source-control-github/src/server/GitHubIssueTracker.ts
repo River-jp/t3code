@@ -17,6 +17,7 @@ import {
 } from "@t3tools/source-control-core/server/IssueTracker";
 
 import * as GitHubRest from "./GitHubRest.ts";
+import { makeProjectScope } from "./ProjectGitHubAccount.ts";
 import { readIssueTemplates } from "./gitHubIssueTemplates.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
@@ -232,7 +233,7 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  return {
+  const tracker = {
     kind: KIND,
     capabilities: CAPABILITIES,
 
@@ -597,5 +598,43 @@ export const make = Effect.gen(function* () {
             : Effect.succeed(toIssueCandidates(repository)),
         ),
       ),
+  } satisfies IssueTrackerApi;
+
+  const projectScope = yield* makeProjectScope;
+  const inProject =
+    (operation: string) =>
+    <I extends { readonly cwd: string }, A>(
+      method: (input: I) => Effect.Effect<A, IssueTrackerError>,
+    ) =>
+    (input: I) =>
+      projectScope(input.cwd)(method(input)).pipe(
+        Effect.catchTag("ProjectGitHubAccountUnreadableError", (error) =>
+          Effect.fail(
+            new IssueTrackerError({
+              tracker: KIND,
+              operation,
+              reason: "failed",
+              detail: error.message,
+              cause: error,
+            }),
+          ),
+        ),
+      );
+
+  return {
+    kind: tracker.kind,
+    capabilities: tracker.capabilities,
+    getViewer: inProject("getViewer")(tracker.getViewer),
+    listIssues: inProject("listIssues")(tracker.listIssues),
+    getIssue: inProject("getIssue")(tracker.getIssue),
+    getIssueLink: inProject("getIssueLink")(tracker.getIssueLink),
+    getComments: inProject("getComments")(tracker.getComments),
+    create: inProject("create")(tracker.create),
+    comment: inProject("comment")(tracker.comment),
+    update: inProject("update")(tracker.update),
+    setState: inProject("setState")(tracker.setState),
+    setReaction: inProject("setReaction")(tracker.setReaction),
+    listTemplates: inProject("listTemplates")(tracker.listTemplates),
+    listCandidates: inProject("listCandidates")(tracker.listCandidates),
   } satisfies IssueTrackerApi;
 });

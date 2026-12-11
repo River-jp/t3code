@@ -6,6 +6,7 @@ import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import type {
   PullRequestActor,
   PullRequestCapabilities,
@@ -17,6 +18,12 @@ import type {
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
+import {
+  makeProjectScope,
+  ProjectGitHubAccount,
+  ProjectGitHubAccountResolver,
+  type ProjectGitHubAccountUnreadableError,
+} from "./ProjectGitHubAccount.ts";
 import {
   PullRequestProviderError,
   type PullRequestProviderFailure,
@@ -128,7 +135,7 @@ export function gitHubViewerPermissions(
 }
 
 function gitHubProviderFailure(
-  error: GitHubPullRequestApi.GitHubPullRequestApiError,
+  error: GitHubPullRequestApi.GitHubPullRequestApiError | ProjectGitHubAccountUnreadableError,
 ): PullRequestProviderFailure {
   switch (error._tag) {
     case "GitHubCliMissingError":
@@ -363,14 +370,19 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  const fail = (operation: string) => (error: GitHubPullRequestApi.GitHubPullRequestApiError) =>
-    new PullRequestProviderError({
-      provider: SourceControlProviderKind.make("github"),
-      operation,
-      ...gitHubProviderFailure(error),
-      detail: error.message,
-      cause: error,
-    });
+  const inProject = yield* makeProjectScope;
+  const projectResolver = yield* ProjectGitHubAccountResolver;
+
+  const fail =
+    (operation: string) =>
+    (error: GitHubPullRequestApi.GitHubPullRequestApiError | ProjectGitHubAccountUnreadableError) =>
+      new PullRequestProviderError({
+        provider: SourceControlProviderKind.make("github"),
+        operation,
+        ...gitHubProviderFailure(error),
+        detail: error.message,
+        cause: error,
+      });
 
   const readChecks = (input: ProviderRepositoryRef & { readonly number: number }) =>
     cli.getPullRequestDetail(input).pipe(
@@ -444,16 +456,22 @@ export const make = Effect.gen(function* () {
     batchesReads: true,
     mergeMessageRewrite: removeAgentCredits,
     getRoutingIdentity: (input) =>
-      cli.getRoutingIdentity(input).pipe(Effect.mapError(fail("routeIdentity"))),
+      cli
+        .getRoutingIdentity(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("routeIdentity"))),
     withVerifiedCredential: (input, use) =>
       cli
         .withVerifiedCredential(input, (identity) => use(identity).pipe(Effect.result))
-        .pipe(Effect.mapError(fail("routeIdentity")), Effect.flatMap(Effect.fromResult)),
+        .pipe(
+          inProject(input.cwd),
+          Effect.mapError(fail("routeIdentity")),
+          Effect.flatMap(Effect.fromResult),
+        ),
 
     getViewer: (input) =>
       cli
         .getViewerLogin({ cwd: input.cwd, host: input.host ?? "github.com" })
-        .pipe(Effect.mapError(fail("getViewer"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getViewer"))),
 
     listChangeRequests: (input) =>
       cli
@@ -470,6 +488,7 @@ export const make = Effect.gen(function* () {
           filters: input.filters,
         })
         .pipe(
+          inProject(input.cwd),
           Effect.mapError(fail("listChangeRequests")),
           Effect.flatMap((page) =>
             resolveMergeability(input, page.items).pipe(
@@ -499,6 +518,7 @@ export const make = Effect.gen(function* () {
           filters: input.filters,
         })
         .pipe(
+          inProject(input.cwd),
           Effect.mapError(fail("listChangeRequestsAcross")),
           Effect.flatMap((batch) =>
             Effect.all(
@@ -524,7 +544,7 @@ export const make = Effect.gen(function* () {
           host: input.host,
           changeRequests: input.changeRequests,
         })
-        .pipe(Effect.mapError(fail("listChangeRequestStats"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("listChangeRequestStats"))),
 
     getChangeRequestSummary: (input) =>
       cli.getPullRequestSummary(input).pipe(
@@ -534,21 +554,34 @@ export const make = Effect.gen(function* () {
             ? {}
             : { author: withAvatar(summary.author, new Map(), input.host) }),
         })),
+        inProject(input.cwd),
         Effect.mapError(fail("getChangeRequestSummary")),
       ),
 
     getChangeRequestStack: (input) =>
-      cli.getPullRequestStack(input).pipe(Effect.mapError(fail("getChangeRequestStack"))),
+      cli
+        .getPullRequestStack(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getChangeRequestStack"))),
 
     getChangeRequestWatchFingerprint: (input) =>
       cli
         .getPullRequestWatchFingerprint(input)
-        .pipe(Effect.mapError(fail("getChangeRequestWatchFingerprint"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getChangeRequestWatchFingerprint"))),
 
-    changeRequestEvents: (input) => cli.pullRequestEvents(input),
+    changeRequestEvents: (input) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const state = yield* ProjectGitHubAccount;
+          const account =
+            state._tag === "Resolved" ? state.account : yield* projectResolver.resolve(input.cwd);
+          return account === null ? cli.pullRequestEvents(input) : Stream.empty;
+        }).pipe(Effect.orElseSucceed(() => Stream.empty)),
+      ),
 
     getChangeRequestPreview: (input) =>
-      cli.getPullRequestPreview(input).pipe(Effect.mapError(fail("getChangeRequestPreview"))),
+      cli
+        .getPullRequestPreview(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getChangeRequestPreview"))),
 
     getChangeRequestChecks: (input) =>
       cli.revalidateChecks(input, readChecks(input)).pipe(
@@ -557,6 +590,7 @@ export const make = Effect.gen(function* () {
           checks,
           ...(workflowApprovalsRequired === undefined ? {} : { workflowApprovalsRequired }),
         })),
+        inProject(input.cwd),
         Effect.mapError(fail("getChangeRequestChecks")),
       ),
 
@@ -591,6 +625,7 @@ export const make = Effect.gen(function* () {
             ? {}
             : { behindBy: pullRequest.comparison.behindBy }),
         })),
+        inProject(input.cwd),
         Effect.mapError(fail("getChangeRequest")),
       ),
 
@@ -622,6 +657,7 @@ export const make = Effect.gen(function* () {
       return Effect.all([cli.getPullRequestActivity(input), threadRead], {
         concurrency: 2,
       }).pipe(
+        inProject(input.cwd),
         Effect.mapError(fail("getChangeRequestActivity")),
         Effect.map(([pullRequest, reviewThreads]): ProviderChangeRequestActivity => {
           const commitStats = new Map(
@@ -699,14 +735,19 @@ export const make = Effect.gen(function* () {
     },
 
     getReviewThreadComments: (input) =>
-      cli.getReviewThreadComments(input).pipe(Effect.mapError(fail("getReviewThreadComments"))),
+      cli
+        .getReviewThreadComments(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getReviewThreadComments"))),
 
     getViewerPermissions: (input) => {
       const lightAccess = cli
         .getViewerAccess({ ...input, allowReserve: true })
         .pipe(Effect.map((access) => gitHubViewerPermissions(access)));
       if (input.includeUpdateBranch === false) {
-        return lightAccess.pipe(Effect.mapError(fail("getViewerPermissions")));
+        return lightAccess.pipe(
+          inProject(input.cwd),
+          Effect.mapError(fail("getViewerPermissions")),
+        );
       }
       return cli.getPullRequestDetail(input).pipe(
         Effect.provideService(SourceControlRateLimit.Interactive, true),
@@ -723,25 +764,37 @@ export const make = Effect.gen(function* () {
             error._tag !== "SourceControlRateLimitPausedError",
           () => lightAccess,
         ),
+        inProject(input.cwd),
         Effect.mapError(fail("getViewerPermissions")),
       );
     },
 
-    getDiff: (input) => cli.getPullRequestDiff(input).pipe(Effect.mapError(fail("getDiff"))),
+    getDiff: (input) =>
+      cli.getPullRequestDiff(input).pipe(inProject(input.cwd), Effect.mapError(fail("getDiff"))),
 
     getDiffFileContents: (input) =>
-      cli.getPullRequestDiffFileContents(input).pipe(Effect.mapError(fail("getDiffFileContents"))),
+      cli
+        .getPullRequestDiffFileContents(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getDiffFileContents"))),
 
     getFilesViewed: (input) =>
-      cli.getPullRequestFilesViewed(input).pipe(Effect.mapError(fail("getFilesViewed"))),
+      cli
+        .getPullRequestFilesViewed(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getFilesViewed"))),
 
     getFileStats: (input) =>
-      cli.getPullRequestFileStats(input).pipe(Effect.mapError(fail("getFileStats"))),
+      cli
+        .getPullRequestFileStats(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("getFileStats"))),
     setFilesViewed: (input) =>
-      cli.setPullRequestFilesViewed(input).pipe(Effect.mapError(fail("setFilesViewed"))),
+      cli
+        .setPullRequestFilesViewed(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("setFilesViewed"))),
 
     listReviewerCandidates: (input) =>
-      cli.listReviewerCandidates(input).pipe(Effect.mapError(fail("listReviewerCandidates"))),
+      cli
+        .listReviewerCandidates(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("listReviewerCandidates"))),
 
     setReviewerRequest: (input) =>
       cli
@@ -753,21 +806,27 @@ export const make = Effect.gen(function* () {
           reviewers: input.reviewers,
           requested: input.requested,
         })
-        .pipe(Effect.mapError(fail("setReviewerRequest"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("setReviewerRequest"))),
 
     listLabelCandidates: (input) =>
-      cli.listLabelCandidates(input).pipe(Effect.mapError(fail("listLabelCandidates"))),
+      cli
+        .listLabelCandidates(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("listLabelCandidates"))),
 
     listRepositoryLabels: (input) =>
-      cli.listRepositoryLabels(input).pipe(Effect.mapError(fail("listRepositoryLabels"))),
+      cli
+        .listRepositoryLabels(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("listRepositoryLabels"))),
 
     searchRepositoryAuthors: (input) =>
-      cli.searchRepositoryAuthors(input).pipe(Effect.mapError(fail("searchRepositoryAuthors"))),
+      cli
+        .searchRepositoryAuthors(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("searchRepositoryAuthors"))),
 
     searchRepositoryReferences: (input) =>
       cli
         .searchRepositoryReferences(input)
-        .pipe(Effect.mapError(fail("searchRepositoryReferences"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("searchRepositoryReferences"))),
 
     setLabels: (input) =>
       cli
@@ -779,7 +838,7 @@ export const make = Effect.gen(function* () {
           labels: input.labels,
           applied: input.applied,
         })
-        .pipe(Effect.mapError(fail("setLabels"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("setLabels"))),
 
     runAction: (input) =>
       cli
@@ -800,10 +859,12 @@ export const make = Effect.gen(function* () {
           ...(input.mergeMethod === undefined ? {} : { mergeMethod: input.mergeMethod }),
           ...(input.updateMethod === undefined ? {} : { updateMethod: input.updateMethod }),
         })
-        .pipe(Effect.mapError(fail("runAction"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("runAction"))),
 
-    getCheckLogs: (input) => cli.readCheckLogs(input).pipe(Effect.mapError(fail("getCheckLogs"))),
-    rerunChecks: (input) => cli.rerunChecks(input).pipe(Effect.mapError(fail("rerunChecks"))),
+    getCheckLogs: (input) =>
+      cli.readCheckLogs(input).pipe(inProject(input.cwd), Effect.mapError(fail("getCheckLogs"))),
+    rerunChecks: (input) =>
+      cli.rerunChecks(input).pipe(inProject(input.cwd), Effect.mapError(fail("rerunChecks"))),
 
     updateChangeRequest: (input) =>
       cli
@@ -818,9 +879,10 @@ export const make = Effect.gen(function* () {
           ...(input.title === undefined ? {} : { title: input.title }),
           ...(input.body === undefined ? {} : { body: input.body }),
         })
-        .pipe(Effect.mapError(fail("updateChangeRequest"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("updateChangeRequest"))),
 
-    comment: (input) => cli.commentOnPullRequest(input).pipe(Effect.mapError(fail("comment"))),
+    comment: (input) =>
+      cli.commentOnPullRequest(input).pipe(inProject(input.cwd), Effect.mapError(fail("comment"))),
 
     updateComment: (input) =>
       cli
@@ -833,9 +895,10 @@ export const make = Effect.gen(function* () {
           kind: input.kind,
           body: input.body,
         })
-        .pipe(Effect.mapError(fail("updateComment"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("updateComment"))),
 
-    submitReview: (input) => cli.submitReview(input).pipe(Effect.mapError(fail("submitReview"))),
+    submitReview: (input) =>
+      cli.submitReview(input).pipe(inProject(input.cwd), Effect.mapError(fail("submitReview"))),
 
     replyToThread: (input) =>
       cli
@@ -847,7 +910,7 @@ export const make = Effect.gen(function* () {
           threadId: input.threadId,
           body: input.body,
         })
-        .pipe(Effect.mapError(fail("replyToThread"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("replyToThread"))),
 
     setReaction: (input) =>
       cli
@@ -860,7 +923,7 @@ export const make = Effect.gen(function* () {
           content: input.content,
           reacted: input.reacted,
         })
-        .pipe(Effect.mapError(fail("setReaction"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("setReaction"))),
 
     setThreadResolution: (input) =>
       cli
@@ -872,7 +935,7 @@ export const make = Effect.gen(function* () {
           threadId: input.threadId,
           resolved: input.resolved,
         })
-        .pipe(Effect.mapError(fail("setThreadResolution"))),
+        .pipe(inProject(input.cwd), Effect.mapError(fail("setThreadResolution"))),
   };
 
   return provider;

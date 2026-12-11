@@ -1,3 +1,4 @@
+import { withHostLevelGitHubAccount } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -293,6 +294,8 @@ export const make = Effect.gen(function* () {
       });
       return toRepositoryInfo(providerKind, urls);
     },
+    // The cwd may be the server's, which says nothing about whose repository this is.
+    withHostLevelGitHubAccount,
     // Someone adding or cloning a repository is waiting, so a background rate-limit pause must not
     // refuse the lookup.
     Effect.provideService(SourceControlRateLimit.Interactive, true),
