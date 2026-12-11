@@ -1168,4 +1168,32 @@ describe("IssueService with a GitHub account per checkout", () => {
       expect(reads).toEqual(["/w/host"]);
     }),
   );
+
+  it.effect(
+    "lists a healthy checkout's issues when an unreadable one of the same repository sorts first",
+    () =>
+      Effect.gen(function* () {
+        const reads: Array<string> = [];
+        const service = yield* makeService({
+          projects: [
+            project({ id: "bad", repository: "acme/web" }),
+            project({ id: "host", repository: "acme/web" }),
+          ],
+          accountOf: accountsByRoot({ "/w/host": null }),
+          trackers: [
+            fakeTracker({
+              listIssues: (input) =>
+                Effect.sync(() => {
+                  reads.push(input.cwd);
+                  return { items: [issue("1")], nextCursor: null };
+                }),
+            }),
+          ],
+        });
+        const listed = yield* service.list({ state: "open" });
+        expect(reads).toEqual(["/w/host"]);
+        expect(listed.errors.map((error) => error.projectId)).toEqual(["bad"]);
+        expect(listed.entries.map((entry) => entry.projectId)).toEqual(["host"]);
+      }),
+  );
 });
