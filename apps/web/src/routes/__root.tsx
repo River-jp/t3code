@@ -24,6 +24,7 @@ import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog"
 import { UseInAnotherAppDialogHost } from "../components/mcp/UseInAnotherAppDialog";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
+import { ProjectGitHubAccountPromptHost } from "../components/ProjectGitHubAccountPromptHost";
 import { WorktreeLayoutApprovalDialogHost } from "../components/WorktreeLayoutApprovalDialogHost";
 import { DevReplayHost } from "../components/DevReplayHost";
 import { FirstRunGate } from "../components/onboarding/FirstRunGate";
@@ -208,6 +209,7 @@ function RootRouteBranch() {
       <ReopenClosedViewShortcut />
       <ConfirmDialogHost />
       <WorktreeLayoutApprovalDialogHost />
+      <ProjectGitHubAccountPromptHost />
       <CustomSnoozeDialogHost />
       <GuestShareDialogHost />
       <ThreadHandoffDialogHost />

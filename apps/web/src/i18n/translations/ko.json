@@ -6828,6 +6828,22 @@
   "006696ad3b4cd3fd": "프로젝트 제거",
   "f09f5d0ff34c855e": [["labels"], "에도 있음"],
   "b288326dbc315f0e": [["labels"], "에 있음"],
+  "9f542cb8626bb9b9": "Could not set the GitHub account",
+  "19130e40b85bb7a5": "GitHub account",
+  "988c50e4064bcff2": ["계정 ", ["number"]],
+  "8a806204a5bc15ea": "Hide GitHub accounts",
+  "8a04f0e84e93e117": "Reveal GitHub accounts",
+  "afb111771c44e4f8": "Which GitHub account should this project use?",
+  "e4d7fd52cd810cc7": [
+    "Several accounts are signed in on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". T3 Code uses the one you choose for this project's pull requests and issues. You can change it later in the project's settings."
+  ],
+  "e0de205720f00686": "Keep default",
+  "73bcdc43b7e33b6f": "Use this account",
   "e201f553d62bbf4f": [["name"], " 고정 해제"],
   "6f912b1f808787d4": [["name"], " 고정"],
   "6e30afb274560bad": [["action"], "(", ["shortcut"], ")"],
@@ -16589,6 +16605,59 @@
   "d32ef9a8b21669ae": "이미지 선택기를 열 수 없습니다",
   "e79dec7f0ce21466": [["fileManager"], "에서 열기"],
   "b4325276a4aec612": "이미지 파일 검색…",
+  "eb1b7316f2958b99": "Could not load the GitHub account",
+  "dad9e4f5508cdf31": "Could not change the GitHub account",
+  "1fef7b617884a67f": ["Account for ", ["host"]],
+  "6f486419bcd84d82": "GitHub requests for this project, such as pull requests and issues, use this account. Git pushes and the terminal are not affected.",
+  "2b8e9da8a2202203": "No signed-in accounts",
+  "5118541058570389": "Default (host settings)",
+  "afc03abb428132cc": [
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    " (not signed in)"
+  ],
+  "11a3978eb3c9df3c": [
+    "The chosen account is no longer signed in to ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", so GitHub requests for this project stop. Sign in again with",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": [
+        "gh auth login --hostname ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    },
+    ", or choose another account."
+  ],
+  "5acaf61225717fe3": "Use default",
+  "007bed5a1a2b12b3": [
+    "Sign in with",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": [
+        "gh auth login --hostname ",
+        {
+          "i": 2,
+          "v": "v"
+        }
+      ]
+    },
+    " ",
+    "on the server host to choose an account for this project."
+  ],
+  "869eb6f3a49235b5": "This connection cannot change a project's GitHub account.",
   "9818db0d6372ba41": "아이콘 유형",
   "f81f2c8c3965f135": "아이콘 색상",
   "da3bebd127e59f24": "Lucide 아이콘 검색",
@@ -18692,7 +18761,6 @@
   "469be3e7bdb53dde": [["label"], " 계정 표시"],
   "ca77d995e6f1d5a0": [["host"], "에서 ", ["label"], " 사용"],
   "c8725cc6e6144255": [["host"], "의 ", ["label"], " 계정"],
-  "988c50e4064bcff2": ["계정 ", ["number"]],
   "b3951900097e0820": [
     "서버 호스트에서",
     " ",

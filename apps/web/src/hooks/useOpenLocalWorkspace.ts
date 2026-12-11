@@ -7,6 +7,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { DesktopAppActivationRequest } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
+import { requestProjectGitHubAccountPrompt } from "../components/ProjectGitHubAccountPromptHost";
 import { handleDesktopAppActivationRequest } from "../desktopAppActivation";
 import { m } from "../i18n/messages";
 import { newProjectId } from "../lib/utils";
@@ -76,6 +77,7 @@ export function useOpenLocalWorkspace() {
             ? error
             : new Error(m(msg("T3 Code could not add the project.")));
         }
+        requestProjectGitHubAccountPrompt({ environmentId, projectId });
         return projectId;
       },
       waitForProject: async (projectRef) => {

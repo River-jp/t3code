@@ -16,6 +16,7 @@ import { create } from "zustand";
 
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { requestProjectGitHubAccountPrompt } from "../components/ProjectGitHubAccountPromptHost";
 import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessToast";
 import { environmentProjectClonesAtom } from "../state/projectClones";
 import { projectEnvironment } from "../state/projects";
@@ -171,7 +172,16 @@ export async function addProjectToMachine(
     }
   }
   void suggestAppAccessForRemote(input.target.environmentId, input.remoteUrl);
-  if (reads.length === 0 && !options) return projectId;
+  // Only a project this clone created is new; one that already owned the folder keeps its choice.
+  const isNewProject = projectId === input.projectId;
+  const askForAccountOnceCloned = () =>
+    void waitForClone(input.target.environmentId, projectId, false).then((clone) => {
+      if (clone?.phase === "done") requestProjectGitHubAccountPrompt(targetRef);
+    });
+  if (reads.length === 0 && !options) {
+    if (isNewProject) askForAccountOnceCloned();
+    return projectId;
+  }
 
   const finish = async () => {
     const clone = await waitForClone(input.target.environmentId, projectId, options !== undefined);
@@ -180,6 +190,7 @@ export async function addProjectToMachine(
       if (options) throw new Error(clone?.error ?? m(msg("Could not start the clone.")));
       return;
     }
+    if (isNewProject) requestProjectGitHubAccountPrompt(targetRef);
     const failed: Array<string> = [];
     for (const read of reads) {
       if (!("contents" in read)) {

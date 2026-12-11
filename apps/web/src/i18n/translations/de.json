@@ -7367,6 +7367,22 @@
   "006696ad3b4cd3fd": "Projekt entfernen",
   "f09f5d0ff34c855e": ["Auch auf ", ["labels"]],
   "b288326dbc315f0e": ["Auf ", ["labels"]],
+  "9f542cb8626bb9b9": "Could not set the GitHub account",
+  "19130e40b85bb7a5": "GitHub account",
+  "988c50e4064bcff2": ["Konto ", ["number"]],
+  "8a806204a5bc15ea": "Hide GitHub accounts",
+  "8a04f0e84e93e117": "Reveal GitHub accounts",
+  "afb111771c44e4f8": "Which GitHub account should this project use?",
+  "e4d7fd52cd810cc7": [
+    "Several accounts are signed in on ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". T3 Code uses the one you choose for this project's pull requests and issues. You can change it later in the project's settings."
+  ],
+  "e0de205720f00686": "Keep default",
+  "73bcdc43b7e33b6f": "Use this account",
   "e201f553d62bbf4f": [["name"], " loslösen"],
   "6f912b1f808787d4": [["name"], " anheften"],
   "6e30afb274560bad": [["action"], " (", ["shortcut"], ")"],
@@ -17567,6 +17583,59 @@
   "d32ef9a8b21669ae": "Bildauswahl konnte nicht geöffnet werden",
   "e79dec7f0ce21466": ["In ", ["fileManager"], " öffnen"],
   "b4325276a4aec612": "Bilddateien suchen…",
+  "eb1b7316f2958b99": "Could not load the GitHub account",
+  "dad9e4f5508cdf31": "Could not change the GitHub account",
+  "1fef7b617884a67f": ["Account for ", ["host"]],
+  "6f486419bcd84d82": "GitHub requests for this project, such as pull requests and issues, use this account. Git pushes and the terminal are not affected.",
+  "2b8e9da8a2202203": "No signed-in accounts",
+  "5118541058570389": "Default (host settings)",
+  "afc03abb428132cc": [
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    " (not signed in)"
+  ],
+  "11a3978eb3c9df3c": [
+    "The chosen account is no longer signed in to ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", so GitHub requests for this project stop. Sign in again with",
+    " ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": [
+        "gh auth login --hostname ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    },
+    ", or choose another account."
+  ],
+  "5acaf61225717fe3": "Use default",
+  "007bed5a1a2b12b3": [
+    "Sign in with",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": [
+        "gh auth login --hostname ",
+        {
+          "i": 2,
+          "v": "v"
+        }
+      ]
+    },
+    " ",
+    "on the server host to choose an account for this project."
+  ],
+  "869eb6f3a49235b5": "This connection cannot change a project's GitHub account.",
   "9818db0d6372ba41": "Symboltyp",
   "f81f2c8c3965f135": "Symbolfarbe",
   "da3bebd127e59f24": "Lucide-Symbole suchen",
@@ -19715,7 +19784,6 @@
   "469be3e7bdb53dde": [["label"], "-Konten einblenden"],
   "ca77d995e6f1d5a0": [["label"], " auf ", ["host"], " verwenden"],
   "c8725cc6e6144255": [["label"], "-Konto für ", ["host"]],
-  "988c50e4064bcff2": ["Konto ", ["number"]],
   "b3951900097e0820": [
     "Melde dich mit",
     " ",

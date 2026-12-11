@@ -104,6 +104,7 @@ import { AddProviderInstanceDialog } from "../settings/AddProviderInstanceDialog
 import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { CodexSetupSection } from "../settings/CodexSetupSection";
 import { readCodexSetupMode } from "../settings/CodexSetupSection.logic";
+import { requestProjectGitHubAccountPrompt } from "../ProjectGitHubAccountPromptHost";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { ACPRegistryIcon } from "../Icons";
@@ -1760,6 +1761,7 @@ function useProjectImport({
             }
             continue;
           }
+          requestProjectGitHubAccountPrompt(scopeProjectRef(environmentId, projectId));
         }
 
         if (!hasAccess()) {
