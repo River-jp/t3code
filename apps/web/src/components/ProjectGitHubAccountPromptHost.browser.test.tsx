@@ -1,4 +1,4 @@
-import { EnvironmentId, ProjectId, type ProjectGitHubAccountResult } from "@t3tools/contracts";
+import { EnvironmentId, type ProjectGitHubAccountResult } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -31,6 +31,7 @@ vi.mock(import("../state/use-atom-command"), async (importOriginal) => ({
   useAtomCommand: (() => state.set) as never,
 }));
 
+import { newProjectId } from "../lib/utils";
 import { render } from "../../test/render";
 import {
   ProjectGitHubAccountPromptHost,
@@ -38,7 +39,7 @@ import {
 } from "./ProjectGitHubAccountPromptHost";
 
 const environmentId = EnvironmentId.make("env");
-const newRef = () => ({ environmentId, projectId: ProjectId.make(crypto.randomUUID()) });
+const newRef = () => ({ environmentId, projectId: newProjectId() });
 
 const twoAccounts: ProjectGitHubAccountResult = {
   host: "github.com",
