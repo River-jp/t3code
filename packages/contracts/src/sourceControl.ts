@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { GitRefName, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { GitRefName, PositiveInt, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { VcsDriverKind } from "./vcs.ts";
 
 /** Accept unknown hosts so clients can fall back to generic presentation. */
@@ -259,5 +259,55 @@ export class SourceControlRepositoryError extends Schema.TaggedError<SourceContr
 ) {
   override get message(): string {
     return `Source control repository operation ${this.operation} failed for ${this.provider}: ${this.detail}`;
+  }
+}
+
+export const ProjectGitHubAccountInput = Schema.Struct({ projectId: ProjectId });
+export type ProjectGitHubAccountInput = typeof ProjectGitHubAccountInput.Type;
+
+export const ProjectGitHubAccountSetInput = Schema.Struct({
+  projectId: ProjectId,
+  /** Null drops the project's own choice, so it follows the host's account again. */
+  account: Schema.NullOr(Schema.String),
+});
+export type ProjectGitHubAccountSetInput = typeof ProjectGitHubAccountSetInput.Type;
+
+export const ProjectGitHubAccountCandidate = Schema.Struct({
+  account: Schema.String,
+  active: Schema.Boolean,
+});
+export type ProjectGitHubAccountCandidate = typeof ProjectGitHubAccountCandidate.Type;
+
+/**
+ * The GitHub account a project's checkout reads as. `host` is null where no account can be
+ * chosen: no GitHub remote, a scratch project, a folder that is not a repository's root.
+ */
+export const ProjectGitHubAccountResult = Schema.Struct({
+  host: Schema.NullOr(Schema.String),
+  account: Schema.NullOr(Schema.String),
+  /** False when `account` is saved but `gh` no longer holds a login for it. */
+  accountSignedIn: Schema.Boolean,
+  candidates: Schema.Array(ProjectGitHubAccountCandidate),
+});
+export type ProjectGitHubAccountResult = typeof ProjectGitHubAccountResult.Type;
+
+export class ProjectGitHubAccountError extends Schema.TaggedError<ProjectGitHubAccountError>()(
+  "ProjectGitHubAccountError",
+  {
+    operation: Schema.Literals(["get", "set"]),
+    reason: Schema.Literals([
+      "project-not-found",
+      "unreadable",
+      "invalid-value",
+      "not-a-candidate",
+      "no-account-choice",
+      "failed",
+    ]),
+    detail: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.detail;
   }
 }

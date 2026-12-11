@@ -257,6 +257,8 @@ export class IssueService extends Context.Service<
   {
     readonly list: (input: IssueListInput) => Effect.Effect<IssueListResult, IssueError>;
     readonly detail: (input: IssueDetailInput) => Effect.Effect<IssueDetail, IssueError>;
+    /** Forgets every cached issue, as when the account a checkout reads as changes. */
+    readonly invalidate: Effect.Effect<void>;
     readonly linkMetadata: (input: IssueRef) => Effect.Effect<TrackerIssueLink, IssueError>;
     readonly comments: (
       input: IssueCommentsPageInput,
@@ -1144,6 +1146,7 @@ const make = Effect.gen(function* () {
 
   return IssueService.of({
     list,
+    invalidate: Cache.invalidateAll(details),
     detail: traced("detail", detail),
     linkMetadata: traced("linkMetadata", linkMetadata),
     comments: traced("comments", comments),

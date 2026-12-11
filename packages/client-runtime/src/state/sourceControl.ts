@@ -38,6 +38,16 @@ export function createSourceControlEnvironmentAtoms<R, E>(
       label: "environment-data:source-control:star",
       tag: WS_METHODS.sourceControlStar,
     }),
+    // The GitHub account a project's checkout reads as, with the accounts the server can offer for it.
+    projectGitHubAccount: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:source-control:project-github-account",
+      tag: WS_METHODS.sourceControlProjectGitHubAccountGet,
+      staleTimeMs: 0,
+    }),
+    setProjectGitHubAccount: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:source-control:set-project-github-account",
+      tag: WS_METHODS.sourceControlProjectGitHubAccountSet,
+    }),
     repository: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:source-control:repository",
       tag: WS_METHODS.sourceControlLookupRepository,
