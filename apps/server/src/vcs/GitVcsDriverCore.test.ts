@@ -13038,7 +13038,10 @@ it.layer(layerTest)("project-local git config and work tree probe", (it) => {
 
         yield* driver.writeLocalConfigValue({ cwd, key: configKey, value: "monalisa" });
 
-        assert.equal(yield* driver.readLocalConfigValue(cwd, configKey), "monalisa");
+        assert.equal(
+          (yield* git(cwd, ["config", "--local", "--get-all", configKey])).trim(),
+          "monalisa",
+        );
       }),
     );
   });
