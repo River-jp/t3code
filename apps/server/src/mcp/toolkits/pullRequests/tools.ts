@@ -148,6 +148,7 @@ const FORGE_FAILURE_CODES = {
   "not-found": "PullRequestForgeNotFound",
   unreachable: "PullRequestForgeUnreachable",
   invalid: "PullRequestForgeInvalid",
+  "project-account-conflict": "PullRequestForgeProjectAccountConflict",
 } as const satisfies Record<SourceControlFailureReason, string>;
 
 /** Why a call failed on this machine, not at the host: from this toolkit, GitManager, or Git. */

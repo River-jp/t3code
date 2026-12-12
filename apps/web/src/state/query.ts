@@ -18,6 +18,8 @@ export interface EnvironmentQueryView<A, E = unknown> {
   readonly dataUpdatedAt: number;
   readonly error: string | null;
   readonly failure: E | null;
+  /** The server does not know the method, as an older server does not for a newer client's read. */
+  readonly unknownMethod: boolean;
   readonly isPending: boolean;
   readonly isSuccess: boolean;
   readonly refresh: () => void;
@@ -32,6 +34,14 @@ export function formatEnvironmentQueryError(
     (error instanceof Error ? errorDisplayMessage(error, resolve) : null) ??
     resolve(msg("The environment request failed."))
   );
+}
+
+const UNKNOWN_RPC_METHOD = /^Unknown request tag\b/;
+
+function isUnknownMethod(cause: Cause.Cause<unknown>): boolean {
+  const defect = Cause.squash(cause);
+  const text = typeof defect === "string" ? defect : defect instanceof Error ? defect.message : "";
+  return UNKNOWN_RPC_METHOD.test(text);
 }
 
 function queryUpdatedAt(result: AsyncResult.AsyncResult<unknown, unknown>): number {
@@ -55,6 +65,7 @@ export function useEnvironmentQuery<A, E>(
     error: result._tag === "Failure" ? formatEnvironmentQueryError(result.cause, resolve) : null,
     failure:
       result._tag === "Failure" ? Option.getOrNull(Cause.findErrorOption(result.cause)) : null,
+    unknownMethod: result._tag === "Failure" && isUnknownMethod(result.cause),
     isPending: atom !== null && result.waiting,
     isSuccess: result._tag === "Success",
     refresh,

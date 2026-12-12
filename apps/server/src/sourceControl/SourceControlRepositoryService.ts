@@ -107,6 +107,9 @@ function mapRepositoryError(operation: string, provider: SourceControlProviderKi
             (isSourceControlProviderError(cause)
               ? SourceControlProvider.userFacingSourceControlDetail(cause.cause)
               : undefined) ?? "The source control operation could not be completed.",
+          ...(isSourceControlProviderError(cause) && cause.reason !== undefined
+            ? { reason: cause.reason }
+            : {}),
           cause,
         }),
   );

@@ -175,6 +175,8 @@ export const SourceControlFailureReason = Schema.Literals([
   "not-found",
   "unreachable",
   "invalid",
+  // Publishing would create the repository as an account other than the checkout's own.
+  "project-account-conflict",
 ]);
 export type SourceControlFailureReason = typeof SourceControlFailureReason.Type;
 
@@ -267,6 +269,7 @@ export class SourceControlRepositoryError extends Schema.TaggedError<SourceContr
     provider: SourceControlProviderKind,
     operation: Schema.String,
     detail: Schema.String,
+    reason: Schema.optional(SourceControlFailureReason),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
