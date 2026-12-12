@@ -1,4 +1,9 @@
-import { withHostLevelGitHubAccount } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
+import {
+  ProjectGitHubAccount,
+  ProjectGitHubAccountResolver,
+  PROJECT_GITHUB_ACCOUNT_CONFIG_KEY,
+  withHostLevelGitHubAccount,
+} from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -16,6 +21,7 @@ import {
   type SourceControlCloneRepositoryInput,
   type SourceControlCloneRepositoryResult,
   type SourceControlCloneProtocol,
+  type SourceControlGitHubAccountChoice,
   SourceControlProviderKind,
   type SourceControlPublishRepositoryInput,
   type SourceControlPublishRepositoryResult,
@@ -34,7 +40,9 @@ import {
   type GitCloneProgressLine,
 } from "../project/gitCloneProgress.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import { gitConfigEnv } from "../vcs/VcsProcess.ts";
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
+import * as SourceControlBuiltInDrivers from "./builtInDrivers.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
 import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -193,6 +201,8 @@ function fallbackClone(
   input: SourceControlCloneRepositoryInput,
   prepared: SourceControlPreparedClone,
 ): CloneFallback | null {
+  // An account's token is for its own HTTPS clone; falling back to SSH would use other credentials.
+  if (input.githubAccount !== undefined) return null;
   const protocol = cloneUrlProtocol(prepared.cloneUrl);
   if (protocol === "ssh") {
     if (input.protocol === "ssh") return null;
@@ -259,6 +269,10 @@ function selectRemoteUrl(
   }
 }
 
+const GITHUB_KIND = SourceControlProviderKind.make("github");
+const SAVE_ACCOUNT_FAILURE =
+  "Cloned, but the GitHub account could not be saved; retry or set it in Settings → Projects.";
+
 /** @public */
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
@@ -266,6 +280,52 @@ export const make = Effect.gen(function* () {
   const git = yield* GitVcsDriver.GitVcsDriver;
   const path = yield* Path.Path;
   const providers = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
+  const drivers = yield* SourceControlBuiltInDrivers.SourceControlDrivers;
+  const accountResolver = yield* ProjectGitHubAccountResolver;
+  const hostEnvironment = yield* HostProcess.Environment;
+  const hostPlatform = yield* HostProcess.Platform;
+
+  const accountFailure = (operation: string, detail: string) =>
+    new SourceControlRepositoryError({ operation, provider: GITHUB_KIND, detail });
+
+  const requireAccountAccess = (operation: string) =>
+    drivers
+      .get(GITHUB_KIND)
+      .pipe(
+        Effect.flatMap((instance) =>
+          instance?.cloneAccount === undefined
+            ? Effect.fail(
+                accountFailure(operation, "This server cannot use a chosen GitHub account."),
+              )
+            : Effect.succeed(instance.cloneAccount),
+        ),
+      );
+
+  const normalizedAccountHost = (account: SourceControlGitHubAccountChoice) =>
+    account.host.trim().toLowerCase();
+
+  // The environment git runs with: the credential helper reaches git as `GIT_CONFIG_*` and the token
+  // as a variable, so neither shows in argv. An unusable inherited count must not skip the helper,
+  // or git would answer from the default account.
+  const accountCloneEnv = Effect.fn("SourceControlRepositoryService.accountCloneEnv")(function* (
+    cloneUrl: string,
+    account: SourceControlGitHubAccountChoice,
+  ) {
+    const access = yield* requireAccountAccess("cloneRepository");
+    const { gitConfig, env } = yield* access.cloneEnv({ cloneUrl, account });
+    const configEnv: NodeJS.ProcessEnv = {};
+    for (const [key, value] of gitConfig) {
+      const added = gitConfigEnv({ ...hostEnvironment, ...configEnv }, key, value, hostPlatform);
+      if (Object.keys(added).length === 0) {
+        return yield* accountFailure(
+          "cloneRepository",
+          "Git's configuration environment is not usable, so the chosen account could not be applied.",
+        );
+      }
+      Object.assign(configEnv, added);
+    }
+    return { ...CLONE_ENV, ...env, ...configEnv } satisfies NodeJS.ProcessEnv;
+  });
 
   const ensureConcreteProvider = (input: {
     readonly operation: string;
@@ -290,15 +350,34 @@ export const make = Effect.gen(function* () {
         operation: "lookupRepository",
         provider: input.provider,
       });
+      const account = input.githubAccount;
+      if (account !== undefined) {
+        if (providerKind !== GITHUB_KIND) {
+          return yield* accountFailure(
+            "lookupRepository",
+            "A GitHub account can only be used to look up a GitHub repository.",
+          );
+        }
+        const access = yield* requireAccountAccess("lookupRepository");
+        yield* access.require(account);
+        yield* access.requireSelectorOnHost(input.repository, account);
+      }
       const provider = yield* providers.get(providerKind);
       const urls = yield* provider.getRepositoryCloneUrls({
         cwd: input.cwd ?? config.cwd,
         repository: input.repository.trim(),
+        ...(account === undefined ? {} : { host: normalizedAccountHost(account) }),
       });
       return toRepositoryInfo(providerKind, urls);
     },
     // The cwd may be the server's, which says nothing about whose repository this is.
-    withHostLevelGitHubAccount,
+    (effect, input) =>
+      input.githubAccount === undefined
+        ? withHostLevelGitHubAccount(effect)
+        : Effect.provideService(effect, ProjectGitHubAccount, {
+            _tag: "Resolved",
+            account: input.githubAccount.login,
+          }),
     // Someone adding or cloning a repository is waiting, so a background rate-limit pause must not
     // refuse the lookup.
     Effect.provideService(SourceControlRateLimit.Interactive, true),
@@ -362,6 +441,17 @@ export const make = Effect.gen(function* () {
   const prepareClone = Effect.fn("SourceControlRepositoryService.prepareClone")(function* (
     input: SourceControlCloneRepositoryInput,
   ) {
+    const account = input.githubAccount;
+    if (account !== undefined) {
+      const access = yield* requireAccountAccess("cloneRepository");
+      yield* access.require(account);
+      if (input.protocol === "ssh") {
+        return yield* accountFailure(
+          "cloneRepository",
+          `A GitHub account can only be used for HTTPS clones from ${normalizedAccountHost(account)}.`,
+        );
+      }
+    }
     const preparedDestination = yield* prepareDestination(input.destinationPath);
     let repository: SourceControlRepositoryInfo | null = null;
     let remoteUrl = input.remoteUrl?.trim() ?? null;
@@ -373,8 +463,9 @@ export const make = Effect.gen(function* () {
         provider: input.provider,
         repository: input.repository,
         cwd: preparedDestination.parentPath,
+        ...(account === undefined ? {} : { githubAccount: account }),
       });
-      remoteUrl = selectRemoteUrl(repository, input.protocol);
+      remoteUrl = selectRemoteUrl(repository, account === undefined ? input.protocol : "https");
       provider = input.provider;
     }
 
@@ -385,6 +476,8 @@ export const make = Effect.gen(function* () {
         detail: "Enter a repository path or clone URL before cloning.",
       });
     }
+    // Refuse before a project exists, so a clone that cannot run as the account never starts.
+    if (account !== undefined) yield* accountCloneEnv(remoteUrl, account);
 
     return {
       destinationPath: preparedDestination.destinationPath,
@@ -510,10 +603,17 @@ export const make = Effect.gen(function* () {
     options?: SourceControlCloneOptions,
   ) {
     const prepared = yield* prepareClone(input);
+    const account = input.githubAccount;
+    const primaryEnv =
+      account === undefined ? CLONE_ENV : yield* accountCloneEnv(prepared.cloneUrl, account);
     const fallback = fallbackClone(input, prepared);
-    const primary = runClone(input, prepared.destinationPath, prepared.cloneUrl, options).pipe(
-      Effect.as(prepared.remoteUrl),
-    );
+    const primary = runClone(
+      input,
+      prepared.destinationPath,
+      prepared.cloneUrl,
+      options,
+      primaryEnv,
+    ).pipe(Effect.as(prepared.remoteUrl));
     const remoteUrl = yield* fallback === null
       ? primary
       : primary.pipe(
@@ -543,6 +643,27 @@ export const make = Effect.gen(function* () {
 
     // A ref list read while the clone ran saw an unborn HEAD and no refs.
     yield* git.invalidateRefs(prepared.destinationPath);
+    if (account !== undefined) {
+      yield* git
+        .writeLocalConfigValue({
+          cwd: prepared.destinationPath,
+          key: PROJECT_GITHUB_ACCOUNT_CONFIG_KEY,
+          value: account.login,
+        })
+        .pipe(
+          Effect.retry({ times: 1 }),
+          Effect.mapError(
+            (cause) =>
+              new SourceControlRepositoryError({
+                operation: "cloneRepository",
+                provider: GITHUB_KIND,
+                detail: SAVE_ACCOUNT_FAILURE,
+                cause,
+              }),
+          ),
+        );
+      yield* accountResolver.invalidateAll;
+    }
     return {
       cwd: prepared.destinationPath,
       remoteUrl,

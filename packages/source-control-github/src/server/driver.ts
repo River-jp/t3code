@@ -12,6 +12,7 @@ import { definition } from "../shared/definition.ts";
 
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
+import * as GitHubCloneAccount from "./GitHubCloneAccount.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubMediaFetch from "./gitHubMediaFetch.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
@@ -118,6 +119,7 @@ const makeInstance = Effect.gen(function* () {
         Effect.provideService(HttpClient.HttpClient, mediaHttpClient),
       ),
       signIn: makeSignIn,
+      cloneAccount: GitHubCloneAccount.make,
       invalidateCredentials: makeInvalidateCredentials,
       isRepositoryStarred: makeIsRepositoryStarred,
       starRepository: makeStarRepository,

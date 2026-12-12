@@ -12,6 +12,7 @@ import {
   ProjectId,
   IssueTrackerKind,
   SecretProviderId,
+  SourceControlProviderKind,
   ThreadId,
   TurnItemId,
   AuthOrchestrationOperateScope,
@@ -743,6 +744,88 @@ it.effect("answering a secret request with a reference needs provider management
         Effect.flip,
       ),
     ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+  }),
+);
+
+it.effect("choosing a GitHub account for a lookup or clone needs the operate scope", () =>
+  Effect.gen(function* () {
+    const methods = [
+      WS_METHODS.sourceControlLookupRepository,
+      WS_METHODS.sourceControlCloneRepository,
+      WS_METHODS.projectCloneStart,
+    ] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof methods)[number]> =>
+          !methods.some((method) => method === tag),
+      ),
+    );
+    const handled: string[] = [];
+    const repository = {
+      provider: SourceControlProviderKind.make("github"),
+      nameWithOwner: "o/r",
+      url: "https://github.com/o/r",
+      sshUrl: "git@github.com:o/r.git",
+    };
+    const cloned = { cwd: "/w/r", remoteUrl: "https://github.com/o/r", repository };
+    const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.sourceControlLookupRepository, () =>
+        Effect.sync(() => void handled.push("lookup")).pipe(Effect.as(repository)),
+      ),
+      group.toLayerHandler(WS_METHODS.sourceControlCloneRepository, () =>
+        Effect.sync(() => void handled.push("clone")).pipe(Effect.as(cloned)),
+      ),
+      group.toLayerHandler(WS_METHODS.projectCloneStart, (input) =>
+        Effect.sync(() => void handled.push("start")).pipe(
+          Effect.as({ projectId: input.projectId, ...cloned }),
+        ),
+      ),
+    );
+    const clientWith = (...scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+      );
+    const githubAccount = { host: "github.com", login: "octocat" };
+    const lookup = { provider: SourceControlProviderKind.make("github"), repository: "o/r" };
+    const clone = { remoteUrl: "https://github.com/o/r.git", destinationPath: "/w/r" };
+    const start = {
+      ...clone,
+      projectId: ProjectId.make("project"),
+      title: "r",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    const reader = yield* clientWith(AuthOrchestrationReadScope, AuthSourceControlWriteScope);
+    yield* reader[WS_METHODS.sourceControlLookupRepository](lookup);
+    yield* reader[WS_METHODS.sourceControlCloneRepository](clone);
+    yield* reader[WS_METHODS.projectCloneStart](start);
+    expect(handled).toEqual(["lookup", "clone", "start"]);
+
+    const needsOperate = { requiredPermission: AuthOrchestrationOperateScope };
+    expect(
+      yield* reader[WS_METHODS.sourceControlLookupRepository]({ ...lookup, githubAccount }).pipe(
+        Effect.flip,
+      ),
+    ).toMatchObject(needsOperate);
+    expect(
+      yield* reader[WS_METHODS.sourceControlCloneRepository]({ ...clone, githubAccount }).pipe(
+        Effect.flip,
+      ),
+    ).toMatchObject(needsOperate);
+    expect(
+      yield* reader[WS_METHODS.projectCloneStart]({ ...start, githubAccount }).pipe(Effect.flip),
+    ).toMatchObject(needsOperate);
+    expect(handled).toHaveLength(3);
+
+    const operator = yield* clientWith(
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+      AuthSourceControlWriteScope,
+    );
+    yield* operator[WS_METHODS.sourceControlLookupRepository]({ ...lookup, githubAccount });
+    yield* operator[WS_METHODS.sourceControlCloneRepository]({ ...clone, githubAccount });
+    yield* operator[WS_METHODS.projectCloneStart]({ ...start, githubAccount });
+    expect(handled).toHaveLength(6);
   }),
 );
 

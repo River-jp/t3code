@@ -345,6 +345,19 @@ const sendsProviderSignOutPrompt = (method: string, payload: unknown): boolean =
   }
 };
 
+const GITHUB_ACCOUNT_CHOICE_METHODS: ReadonlySet<string> = new Set([
+  WS_METHODS.sourceControlLookupRepository,
+  WS_METHODS.sourceControlCloneRepository,
+  WS_METHODS.projectCloneStart,
+]);
+
+// Choosing an account reads and clones as it, which is its owner's authority over this environment.
+const choosesGitHubAccount = (method: string, payload: unknown): boolean =>
+  GITHUB_ACCOUNT_CHOICE_METHODS.has(method) &&
+  typeof payload === "object" &&
+  payload !== null &&
+  (payload as { githubAccount?: unknown }).githubAccount !== undefined;
+
 const requiredScopesForRpcCall = (
   method: string,
   payload: unknown,
@@ -385,7 +398,10 @@ const requiredScopesForRpcCall = (
     return requiredScopesForProjectMutation(decodeProjectMutation(payload));
   }
   const guarded = clientRpcRequiredScopes(method, payload);
-  const scopes = guarded.length > 0 ? guarded : [requiredScopeForRpcMethod(method)];
+  const methodScopes = guarded.length > 0 ? guarded : [requiredScopeForRpcMethod(method)];
+  const scopes = choosesGitHubAccount(method, payload)
+    ? [...methodScopes, AuthOrchestrationOperateScope]
+    : methodScopes;
   return sendsProviderSignOutPrompt(method, payload)
     ? [...scopes, AuthProvidersManageScope]
     : scopes;

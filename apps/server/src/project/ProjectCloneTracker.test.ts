@@ -141,6 +141,50 @@ describe("ProjectCloneTracker", () => {
     }).pipe(Effect.provide(harness.layer));
   });
 
+  it.effect("keeps the chosen GitHub account for Retry and never puts it in a snapshot", () => {
+    const attempts: Array<{
+      protocol: SourceControlCloneProtocol | undefined;
+      githubAccount: unknown;
+    }> = [];
+    const harness = makeHarness({
+      clone: (input) =>
+        Effect.suspend(() => {
+          attempts.push({ protocol: input.protocol, githubAccount: input.githubAccount });
+          return attempts.length === 1
+            ? Effect.fail(
+                new SourceControlRepositoryError({
+                  operation: "cloneRepository",
+                  provider: SourceControlProviderKind.make("github"),
+                  detail: "fatal: Authentication failed",
+                }),
+              )
+            : Effect.succeed({
+                cwd: input.destinationPath,
+                remoteUrl: input.remoteUrl ?? "",
+                repository: null,
+              });
+        }),
+    });
+    const githubAccount = { host: "github.com", login: "octocat" };
+    return Effect.gen(function* () {
+      const tracker = yield* ProjectCloneTracker.ProjectCloneTracker;
+      yield* tracker.start(
+        { ...startInput, remoteUrl: "https://github.com/octocat/t3code.git", githubAccount },
+        harness.hooks,
+      );
+      yield* Effect.yieldNow;
+      expect(JSON.stringify(yield* tracker.get(projectId))).not.toContain('octocat"');
+
+      expect(yield* tracker.retry(projectId)).toBe(true);
+      yield* Effect.yieldNow;
+      expect((yield* tracker.get(projectId))?.phase).toBe("done");
+      expect(attempts).toEqual([
+        { protocol: "https", githubAccount },
+        { protocol: "https", githubAccount },
+      ]);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect("clamps a long failure without splitting an emoji", () => {
     const detail = `${"a".repeat(997)}👍🏽b`;
     const harness = makeHarness({

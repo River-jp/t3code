@@ -1,6 +1,8 @@
 import type {
   SourceControlAppAccess,
+  SourceControlGitHubAccountChoice,
   SourceControlProviderKind,
+  SourceControlRepositoryError,
   SourceControlSignInError,
   SourceControlSignInPrompt,
   SourceControlSignInResult,
@@ -50,6 +52,33 @@ export interface SourceControlSignIn {
   ) => Effect.Effect<SourceControlAppAccess["status"]>;
 }
 
+/** Git settings that make one clone authenticate as a chosen account, kept off argv and the user's config. */
+export interface SourceControlCloneAccountAccess {
+  /** Fails unless the account is signed in on its host. */
+  readonly require: (
+    account: SourceControlGitHubAccountChoice,
+  ) => Effect.Effect<void, SourceControlRepositoryError>;
+  /**
+   * `gitConfig` entries are applied through `GIT_CONFIG_*`; `env` carries the credential.
+   * Fails unless `cloneUrl` is a plain HTTPS URL on the account's host.
+   */
+  readonly cloneEnv: (input: {
+    readonly cloneUrl: string;
+    readonly account: SourceControlGitHubAccountChoice;
+  }) => Effect.Effect<
+    {
+      readonly gitConfig: ReadonlyArray<readonly [key: string, value: string]>;
+      readonly env: Readonly<Record<string, string>>;
+    },
+    SourceControlRepositoryError
+  >;
+  /** Fails when a repository selector names a host other than the account's. */
+  readonly requireSelectorOnHost: (
+    repository: string,
+    account: SourceControlGitHubAccountChoice,
+  ) => Effect.Effect<void, SourceControlRepositoryError>;
+}
+
 export interface SourceControlDriverInstance {
   readonly sourceControl: SourceControlProvider.SourceControlProvider["Service"];
   readonly discovery: SourceControlProviderDiscoverySpec;
@@ -69,6 +98,8 @@ export interface SourceControlDriverInstance {
     Scope.Scope
   >;
   readonly signIn?: SourceControlSignIn;
+  /** Present when lookups and clones can run as a chosen signed-in account. */
+  readonly cloneAccount?: SourceControlCloneAccountAccess;
   /** Drops credentials held for `host`, as when the account a checkout reads as changes. */
   readonly invalidateCredentials?: (host: string) => Effect.Effect<void>;
   /** Whether the server's account on `host` starred `repository` (`owner/name`). */

@@ -5,11 +5,8 @@ import {
   type ProjectGitHubAccountSetInput,
   type ProjectId,
 } from "@t3tools/contracts";
-import {
-  defaultGitHubHost,
-  GH_PROCESS_CONCURRENCY,
-} from "@t3tools/source-control-github/server/GitHubCredentials";
-import { parseGitHubAuthStatus } from "@t3tools/source-control-github/server/gitHubAuthStatus";
+import { readGitHubAccountCandidates } from "@t3tools/source-control-github/server/GitHubAccountCandidates";
+import { defaultGitHubHost } from "@t3tools/source-control-github/server/GitHubCredentials";
 import {
   GITHUB_LOGIN_PATTERN,
   PROJECT_GITHUB_ACCOUNT_CONFIG_KEY,
@@ -70,31 +67,7 @@ const make = Effect.gen(function* () {
       new ProjectGitHubAccountError({ operation, reason, detail, cause });
 
   const readCandidates = (cwd: string, host: string) =>
-    sourceControlHost.process
-      .run({
-        operation: "ProjectGitHubAccount.candidates",
-        command: "gh",
-        args: ["auth", "status", "--json", "hosts"],
-        cwd,
-        env: { GH_PROMPT_DISABLED: "1" },
-        allowNonZeroExit: true,
-        timeoutMs: 10_000,
-        concurrency: GH_PROCESS_CONCURRENCY,
-      })
-      .pipe(
-        Effect.map((output) =>
-          parseGitHubAuthStatus(output.stdout)
-            .accounts.filter(
-              (account) =>
-                account.authenticated &&
-                account.environmentVariable === null &&
-                account.host === host,
-            )
-            .map(({ account, active }) => ({ account, active })),
-        ),
-        // Without gh there is no account to pick, which reads the same as one login.
-        Effect.orElseSucceed(() => []),
-      );
+    readGitHubAccountCandidates(sourceControlHost.process, cwd, host);
 
   const inspect = Effect.fn("ProjectGitHubAccount.inspect")(function* (
     operation: "get" | "set",
@@ -187,8 +160,10 @@ const make = Effect.gen(function* () {
     canonicalKey: string | undefined,
   ) {
     yield* accounts.invalidateAll;
-    for (const { driver, instance } of drivers) {
-      if (driver.kind === GITHUB_KIND) yield* instance.invalidateCredentials?.(host) ?? Effect.void;
+    for (const instance of drivers.loaded()) {
+      if (instance.sourceControl.kind === GITHUB_KIND) {
+        yield* instance.invalidateCredentials?.(host) ?? Effect.void;
+      }
     }
     yield* pullRequests.invalidate({}, { notifyReaders: true });
     yield* issues.invalidate;

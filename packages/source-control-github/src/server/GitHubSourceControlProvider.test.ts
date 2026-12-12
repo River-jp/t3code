@@ -21,7 +21,6 @@ import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubQuota from "./GitHubQuota.ts";
-import { parseGitHubAuthStatus } from "./gitHubAuthStatus.ts";
 import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
 import * as GitHubSourceControlProvider from "./GitHubSourceControlProvider.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
@@ -940,6 +939,18 @@ it("reports every gh login and leads with the account Settings pin", () => {
     { host: "github.com", account: "work", active: false, authenticated: true },
     { host: "ghe.acme.test", account: "jm", active: true, authenticated: false, error: "expired" },
   ]);
+});
+
+it("says the server can clone as a chosen account only when gh listed its accounts", () => {
+  const settings = { hosts: {}, tokens: {}, signIns: {} };
+  assert.strictEqual(
+    GitHubSourceControlProvider.parseGitHubAuth(multiAccountStatus(), settings).cloneWithAccount,
+    true,
+  );
+  assert.isFalse(
+    "cloneWithAccount" in
+      GitHubSourceControlProvider.parseGitHubAuth(processResult("not json"), settings),
+  );
 });
 
 it.live.each(["git@code.example.test:team/project.git"])(

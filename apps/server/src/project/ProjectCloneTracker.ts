@@ -6,6 +6,7 @@ import type {
   ProjectCloneStartResult,
   ProjectId,
   SourceControlCloneProtocol,
+  SourceControlGitHubAccountChoice,
   SourceControlRepositoryInfo,
 } from "@t3tools/contracts";
 import {
@@ -93,6 +94,8 @@ interface TrackedClone {
     readonly repository: SourceControlRepositoryInfo | null;
     readonly protocol: SourceControlCloneProtocol;
     readonly subdirectory: string | null;
+    /** Kept for Retry; a login, not a credential, and never part of a snapshot. */
+    readonly githubAccount: SourceControlGitHubAccountChoice | undefined;
   };
 }
 
@@ -228,6 +231,9 @@ export const make = Effect.gen(function* () {
         remoteUrl: tracked.input.cloneUrl,
         destinationPath: tracked.input.destinationPath,
         protocol: tracked.input.protocol,
+        ...(tracked.input.githubAccount === undefined
+          ? {}
+          : { githubAccount: tracked.input.githubAccount }),
       },
       {
         onProgress: (update) =>
@@ -330,8 +336,9 @@ export const make = Effect.gen(function* () {
             cloneUrl: prepared.cloneUrl,
             destinationPath: prepared.destinationPath,
             repository: prepared.repository,
-            protocol: input.protocol ?? "auto",
+            protocol: input.githubAccount === undefined ? (input.protocol ?? "auto") : "https",
             subdirectory: input.subdirectory ?? null,
+            githubAccount: input.githubAccount,
           },
         });
         return [overlapping.map((stale) => stale.snapshot.projectId), next] as const;

@@ -119,13 +119,16 @@ const ProjectDeleteTool = Tool.make("t3_project_delete", {
     ManagedProjectFolders.ManagedProjectFolders,
   ],
 }).annotate(Tool.Destructive, true);
+// Agents clone as the server's default account; choosing another is the user's call.
+const { githubAccount: _githubAccount, ...CloneRepositoryToolFields } =
+  SourceControlCloneRepositoryInput.fields;
 const ProjectCloneTool = Tool.make("t3_project_clone", {
   ...shared,
   description:
     "Clone a repository (`destinationPath` new or empty). Register after with `t3_project_create`, with the same `environmentId`.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
-    ...SourceControlCloneRepositoryInput.fields,
+    ...CloneRepositoryToolFields,
   }),
   success: SourceControlCloneRepositoryResult,
   dependencies: [

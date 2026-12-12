@@ -7,6 +7,10 @@
       "types": "./src/shared/definition.ts",
       "import": "./src/shared/definition.ts"
     },
+    "./server/GitHubAccountCandidates": {
+      "types": "./src/server/GitHubAccountCandidates.ts",
+      "import": "./src/server/GitHubAccountCandidates.ts"
+    },
     "./server/GitHubCredentials": {
       "types": "./src/server/GitHubCredentials.ts",
       "import": "./src/server/GitHubCredentials.ts"
@@ -14,6 +18,10 @@
     "./server/gitHubAuthStatus": {
       "types": "./src/server/gitHubAuthStatus.ts",
       "import": "./src/server/gitHubAuthStatus.ts"
+    },
+    "./server/GitHubCloneAccount": {
+      "types": "./src/server/GitHubCloneAccount.ts",
+      "import": "./src/server/GitHubCloneAccount.ts"
     },
     "./server/ProjectGitHubAccount": {
       "types": "./src/server/ProjectGitHubAccount.ts",

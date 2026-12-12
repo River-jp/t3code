@@ -33,7 +33,11 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { decodeJsonResult } from "@t3tools/shared/schemaJson";
 import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
 
-import { ACCESS_HINT_STAKES, defaultGitHubHost, GH_PROCESS_CONCURRENCY } from "./GitHubCredentials.ts";
+import {
+  ACCESS_HINT_STAKES,
+  defaultGitHubHost,
+  GH_PROCESS_CONCURRENCY,
+} from "./GitHubCredentials.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
@@ -141,7 +145,9 @@ export function parseGitHubAuth(
   const chosen = orderedHosts
     .map((host) => effectiveGitHubAccount(host, authStatus.accounts, settings))
     .find((entry) => entry !== undefined);
-  const accounts = authStatus.parsed ? { accounts: authAccounts(authStatus.accounts) } : {};
+  const accounts = authStatus.parsed
+    ? { accounts: authAccounts(authStatus.accounts), cloneWithAccount: true }
+    : {};
 
   if (chosen) {
     return {
@@ -289,7 +295,10 @@ export const makeDiscovery = Effect.gen(function* () {
       const login = Result.isSuccess(viewer)
         ? Option.getOrUndefined(decodeViewer(viewer.success.body))?.login
         : undefined;
-      const accounts = cli.auth.accounts === undefined ? {} : { accounts: cli.auth.accounts };
+      const accounts = {
+        ...(cli.auth.accounts === undefined ? {} : { accounts: cli.auth.accounts }),
+        ...(cli.auth.cloneWithAccount === undefined ? {} : { cloneWithAccount: true }),
+      };
       return offerAppSignIn({
         ...cli,
         status: "available" as const,

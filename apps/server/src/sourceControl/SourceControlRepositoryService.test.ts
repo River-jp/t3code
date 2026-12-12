@@ -2,7 +2,8 @@ import { SourceControlProviderKind } from "@t3tools/contracts";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -15,14 +16,25 @@ import {
   SourceControlProviderError,
   type SourceControlCloneRepositoryInput,
 } from "@t3tools/contracts";
-
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { driver as githubDriver } from "@t3tools/source-control-github/server/driver";
+import * as GitHubCloneAccount from "@t3tools/source-control-github/server/GitHubCloneAccount";
+import {
+  GitHubCredentials,
+  GitHubNotSignedInError,
+} from "@t3tools/source-control-github/server/GitHubCredentials";
 import {
   ProjectGitHubAccount,
+  ProjectGitHubAccountResolver,
   type ProjectGitHubAccountState,
 } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
+import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";
+import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as Redacted from "effect/Redacted";
 import * as ServerConfig from "../config.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import type * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider";
+import * as SourceControlBuiltInDrivers from "./builtInDrivers.ts";
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.ts";
 import * as SourceControlRepositoryService from "./SourceControlRepositoryService.ts";
 
@@ -64,12 +76,81 @@ function processOutput(): GitVcsDriver.ExecuteGitResult {
   };
 }
 
+const ACCOUNT_TOKEN = "gho_account-token-never-in-argv";
+
+interface GitHubAccountFixture {
+  /** `gh auth status` logins on github.com. */
+  readonly signedIn: ReadonlyArray<{ readonly login: string; readonly environmentVariable?: true }>;
+  /** Logins whose token `gh` would not hand over. */
+  readonly withoutToken?: ReadonlyArray<string>;
+}
+
+function githubAccountDrivers(fixture: GitHubAccountFixture | undefined) {
+  if (fixture === undefined) {
+    return Layer.succeed(SourceControlBuiltInDrivers.SourceControlDrivers, []);
+  }
+  const authStatus = JSON.stringify({
+    hosts: {
+      "github.com": fixture.signedIn.map((entry, index) => ({
+        state: "success",
+        active: index === 0,
+        host: "github.com",
+        login: entry.login,
+        tokenSource: entry.environmentVariable === true ? "GH_TOKEN" : "keyring",
+      })),
+    },
+  });
+  const dependencies = Layer.mergeAll(
+    TestSourceControlHost.layer({
+      process: {
+        run: () => Effect.succeed(TestSourceControlHost.processOutput(authStatus)),
+      },
+    }),
+    Layer.mock(GitHubCredentials)({
+      forProjectAccount: (host, account) =>
+        fixture.withoutToken?.includes(account) === true
+          ? Effect.fail(new GitHubNotSignedInError({ host, account, scope: "project" }))
+          : Effect.succeed({
+              host,
+              token: Redacted.make(ACCOUNT_TOKEN),
+              source: "gh" as const,
+              fingerprint: `${host}:fingerprint`,
+            }),
+    }),
+  );
+  return Layer.effect(
+    SourceControlBuiltInDrivers.SourceControlDrivers,
+    GitHubCloneAccount.make.pipe(
+      Effect.map((cloneAccount) => [
+        {
+          driver: { kind: githubDriver.kind, definition: githubDriver.definition },
+          instance: { ...fakeSourceControlDriverInstance("github"), cloneAccount },
+        },
+      ]),
+      Effect.provide(dependencies),
+    ),
+  );
+}
+
 function layer(input: {
   readonly provider?: SourceControlProvider.SourceControlProvider["Service"];
   readonly git?: Partial<GitVcsDriver.GitVcsDriver["Service"]>;
   readonly fileSystem?: FileSystem.FileSystem;
+  readonly githubAccounts?: GitHubAccountFixture;
+  readonly accountResolver?: ProjectGitHubAccountResolver["Service"];
 }) {
   const layerService = SourceControlRepositoryService.layer.pipe(
+    Layer.provide(githubAccountDrivers(input.githubAccounts)),
+    Layer.provide(
+      Layer.succeed(
+        ProjectGitHubAccountResolver,
+        input.accountResolver ??
+          ProjectGitHubAccountResolver.of({
+            resolve: () => Effect.succeed(null),
+            invalidateAll: Effect.void,
+          }),
+      ),
+    ),
     Layer.provide(
       Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
         resolveLink: () => Effect.undefined,
@@ -80,6 +161,7 @@ function layer(input: {
       Layer.mock(GitVcsDriver.GitVcsDriver)({
         execute: () => Effect.succeed(processOutput()),
         invalidateRefs: () => Effect.void,
+        writeLocalConfigValue: () => Effect.void,
         ensureRemote: () => Effect.succeed("origin"),
         pushCurrentBranch: () =>
           Effect.succeed({
@@ -829,5 +911,414 @@ it.effect("looks a repository up with the host-level GitHub account, not the pro
         }),
       }),
     ),
+  );
+});
+
+const GITHUB = SourceControlProviderKind.make("github");
+const OCTOCAT = { host: "github.com", login: "octocat" } as const;
+const TWO_ACCOUNTS = { signedIn: [{ login: "hubot" }, { login: "octocat" }] } as const;
+
+const environmentOf = (input: GitVcsDriver.ExecuteGitInput) =>
+  (input as { env?: NodeJS.ProcessEnv }).env ?? {};
+
+const accountCloneFixture = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const parent = yield* fs.makeTempDirectoryScoped({ prefix: "t3-source-control-account-" });
+  return { destinationPath: path.join(parent, "t3code") };
+});
+
+describe("cloning as a chosen GitHub account", () => {
+  const provided = Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer));
+
+  it.effect("looks a repository up as the chosen account on its host", () => {
+    let seen: { state: ProjectGitHubAccountState; host: string | undefined } | undefined;
+    return Effect.gen(function* () {
+      const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+      const info = yield* service.lookupRepository({
+        provider: GITHUB,
+        repository: "octocat/t3code",
+        githubAccount: OCTOCAT,
+      });
+      assert.strictEqual(info.nameWithOwner, CLONE_URLS.nameWithOwner);
+      assert.deepStrictEqual(seen, {
+        state: { _tag: "Resolved", account: "octocat" },
+        host: "github.com",
+      });
+    }).pipe(
+      Effect.provide(
+        layer({
+          githubAccounts: TWO_ACCOUNTS,
+          provider: makeProvider({
+            getRepositoryCloneUrls: (input) =>
+              Effect.service(ProjectGitHubAccount).pipe(
+                Effect.tap((state) =>
+                  Effect.sync(() => {
+                    seen = { state, host: input.host };
+                  }),
+                ),
+                Effect.as(CLONE_URLS),
+              ),
+          }),
+        }),
+      ),
+      provided,
+    );
+  });
+
+  it.effect(
+    "refuses an account that is not a signed-in candidate, without asking the provider",
+    () => {
+      let lookups = 0;
+      return Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        for (const githubAccount of [
+          { host: "github.com", login: "stranger" },
+          { host: "github.com", login: "token-user" },
+          { host: "github.com", login: "bad login" },
+          { host: "evil.example/x", login: "octocat" },
+        ]) {
+          const error = yield* service
+            .lookupRepository({ provider: GITHUB, repository: "octocat/t3code", githubAccount })
+            .pipe(Effect.flip);
+          assert.strictEqual(error._tag, "SourceControlRepositoryError");
+        }
+        assert.strictEqual(lookups, 0);
+      }).pipe(
+        Effect.provide(
+          layer({
+            githubAccounts: {
+              signedIn: [{ login: "octocat" }, { login: "token-user", environmentVariable: true }],
+            },
+            provider: makeProvider({
+              getRepositoryCloneUrls: () =>
+                Effect.sync(() => {
+                  lookups += 1;
+                  return CLONE_URLS;
+                }),
+            }),
+          }),
+        ),
+        provided,
+      );
+    },
+  );
+
+  it.effect("refuses an account for a non-GitHub provider and for another host's repository", () =>
+    Effect.gen(function* () {
+      const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+      const elsewhere = yield* service
+        .lookupRepository({
+          provider: SourceControlProviderKind.make("gitlab"),
+          repository: "octocat/t3code",
+          githubAccount: OCTOCAT,
+        })
+        .pipe(Effect.flip);
+      assert.include(elsewhere.detail, "GitHub repository");
+      const otherHost = yield* service
+        .lookupRepository({
+          provider: GITHUB,
+          repository: "https://ghe.example.com/octocat/t3code",
+          githubAccount: OCTOCAT,
+        })
+        .pipe(Effect.flip);
+      assert.include(otherHost.detail, "github.com");
+    }).pipe(
+      Effect.provide(
+        layer({
+          githubAccounts: TWO_ACCOUNTS,
+          provider: makeProvider({ getRepositoryCloneUrls: () => Effect.die("must not look up") }),
+        }),
+      ),
+      provided,
+    ),
+  );
+
+  it.effect("hands git the helper through the environment and the token never through argv", () =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      const calls: Array<GitVcsDriver.ExecuteGitInput> = [];
+      yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        yield* service.cloneRepository({
+          provider: GITHUB,
+          repository: "octocat/t3code",
+          destinationPath,
+          githubAccount: OCTOCAT,
+        });
+      }).pipe(
+        Effect.provide(
+          layer({
+            githubAccounts: TWO_ACCOUNTS,
+            git: {
+              execute: (input) =>
+                Effect.sync(() => {
+                  calls.push(input);
+                  return processOutput();
+                }),
+            },
+          }),
+        ),
+        Effect.provideService(HostProcess.Environment, { GIT_CONFIG_COUNT: "1" }),
+      );
+      const [clone] = calls;
+      assert.strictEqual(calls.length, 1);
+      assert.deepStrictEqual(clone?.args.slice(0, 3), ["clone", "--progress", "--"]);
+      assert.isFalse(JSON.stringify(clone?.args).includes(ACCOUNT_TOKEN));
+      assert.isFalse(clone?.args.includes("-c"));
+      const env = environmentOf(clone!);
+      assert.strictEqual(env.T3CODE_CLONE_TOKEN, ACCOUNT_TOKEN);
+      assert.strictEqual(env.GIT_TRACE_REDACT, "1");
+      assert.strictEqual(env.GIT_CONFIG_COUNT, "3");
+      assert.strictEqual(env.GIT_CONFIG_KEY_1, "credential.https://github.com.helper");
+      assert.strictEqual(env.GIT_CONFIG_VALUE_1, "");
+      assert.strictEqual(env.GIT_CONFIG_KEY_2, "credential.https://github.com.helper");
+      assert.include(env.GIT_CONFIG_VALUE_2 ?? "", "$T3CODE_CLONE_TOKEN");
+      assert.isFalse((env.GIT_CONFIG_VALUE_2 ?? "").includes(ACCOUNT_TOKEN));
+      assert.isFalse(Object.keys(env).includes("GIT_CONFIG_KEY_0"));
+    }).pipe(provided),
+  );
+
+  it.effect.each([
+    { name: "an SSH URL", remoteUrl: "git@github.com:octocat/t3code.git" },
+    { name: "an ssh:// URL", remoteUrl: "ssh://git@github.com/octocat/t3code.git" },
+    { name: "plain http", remoteUrl: "http://github.com/octocat/t3code.git" },
+    { name: "a git:// URL", remoteUrl: "git://github.com/octocat/t3code.git" },
+    { name: "a local path", remoteUrl: "/srv/git/t3code.git" },
+    { name: "embedded credentials", remoteUrl: "https://user:pw@github.com/octocat/t3code.git" },
+    { name: "a query", remoteUrl: "https://github.com/octocat/t3code.git?x=1" },
+    { name: "another host", remoteUrl: "https://gitlab.com/octocat/t3code.git" },
+    { name: "a host that only starts like it", remoteUrl: "https://github.com.evil.test/o/r.git" },
+    { name: "a backslash host trick", remoteUrl: "https://github.com\\@evil.test/o/r.git" },
+  ])("refuses $name with an account before git runs", ({ remoteUrl }) =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      let executed = 0;
+      const error = yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        return yield* service
+          .cloneRepository({ remoteUrl, destinationPath, githubAccount: OCTOCAT })
+          .pipe(Effect.flip);
+      }).pipe(
+        Effect.provide(
+          layer({
+            githubAccounts: TWO_ACCOUNTS,
+            git: {
+              execute: () =>
+                Effect.sync(() => {
+                  executed += 1;
+                  return processOutput();
+                }),
+            },
+          }),
+        ),
+      );
+      assert.include(error.detail, "HTTPS clones from github.com");
+      assert.strictEqual(executed, 0);
+    }).pipe(provided),
+  );
+
+  it.effect("refuses an explicit SSH protocol with an account", () =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      const error = yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        return yield* service
+          .prepareClone({
+            provider: GITHUB,
+            repository: "octocat/t3code",
+            protocol: "ssh",
+            destinationPath,
+            githubAccount: OCTOCAT,
+          })
+          .pipe(Effect.flip);
+      }).pipe(Effect.provide(layer({ githubAccounts: TWO_ACCOUNTS })));
+      assert.include(error.detail, "HTTPS clones");
+    }).pipe(provided),
+  );
+
+  it.effect("fails closed when the account's token cannot be had, and never starts git", () =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      let executed = 0;
+      const error = yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        return yield* service
+          .cloneRepository({
+            remoteUrl: "https://github.com/octocat/t3code.git",
+            destinationPath,
+            githubAccount: OCTOCAT,
+          })
+          .pipe(Effect.flip);
+      }).pipe(
+        Effect.provide(
+          layer({
+            githubAccounts: { ...TWO_ACCOUNTS, withoutToken: ["octocat"] },
+            git: {
+              execute: () =>
+                Effect.sync(() => {
+                  executed += 1;
+                  return processOutput();
+                }),
+            },
+          }),
+        ),
+      );
+      assert.include(error.detail, "octocat");
+      assert.strictEqual(executed, 0);
+    }).pipe(provided),
+  );
+
+  it.effect("does not fall back to SSH when HTTPS authentication fails with an account", () =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      const cloneUrls: Array<string> = [];
+      const error = yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        return yield* service
+          .cloneRepository({
+            provider: GITHUB,
+            repository: "octocat/t3code",
+            destinationPath,
+            githubAccount: OCTOCAT,
+          })
+          .pipe(Effect.flip);
+      }).pipe(
+        Effect.provide(
+          layer({
+            githubAccounts: TWO_ACCOUNTS,
+            git: {
+              execute: (input) => {
+                cloneUrls.push(input.args[3] ?? "");
+                return Effect.fail(
+                  new GitCommandError({
+                    operation: input.operation,
+                    command: "git clone",
+                    cwd: input.cwd,
+                    detail: "Authentication failed",
+                    reason: "authentication_failed",
+                  }),
+                );
+              },
+            },
+          }),
+        ),
+      );
+      assert.strictEqual(error._tag, "SourceControlRepositoryError");
+      assert.deepStrictEqual(cloneUrls, [CLONE_URLS.url]);
+    }).pipe(provided),
+  );
+
+  it.effect("saves the account in the clone after git succeeds and drops the cached account", () =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      const events: Array<string> = [];
+      yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        yield* service.cloneRepository({
+          provider: GITHUB,
+          repository: "octocat/t3code",
+          destinationPath,
+          githubAccount: OCTOCAT,
+        });
+      }).pipe(
+        Effect.provide(
+          layer({
+            githubAccounts: TWO_ACCOUNTS,
+            accountResolver: ProjectGitHubAccountResolver.of({
+              resolve: () => Effect.succeed(null),
+              invalidateAll: Effect.sync(() => void events.push("resolver.invalidateAll")),
+            }),
+            git: {
+              execute: () => Effect.sync(() => (events.push("git clone"), processOutput())),
+              invalidateRefs: () => Effect.sync(() => void events.push("invalidateRefs")),
+              writeLocalConfigValue: (input) =>
+                Effect.sync(() => {
+                  events.push(
+                    `config ${input.key}=${input.value} in ${input.cwd === destinationPath}`,
+                  );
+                }),
+            },
+          }),
+        ),
+      );
+      assert.deepStrictEqual(events, [
+        "git clone",
+        "invalidateRefs",
+        "config t3code.githubAccount=octocat in true",
+        "resolver.invalidateAll",
+      ]);
+    }).pipe(provided),
+  );
+
+  it.effect("fails the clone when the account cannot be saved, after one more try", () =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      let writes = 0;
+      let invalidated = 0;
+      const error = yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        return yield* service
+          .cloneRepository({
+            provider: GITHUB,
+            repository: "octocat/t3code",
+            destinationPath,
+            githubAccount: OCTOCAT,
+          })
+          .pipe(Effect.flip);
+      }).pipe(
+        Effect.provide(
+          layer({
+            githubAccounts: TWO_ACCOUNTS,
+            accountResolver: ProjectGitHubAccountResolver.of({
+              resolve: () => Effect.succeed(null),
+              invalidateAll: Effect.sync(() => void (invalidated += 1)),
+            }),
+            git: {
+              writeLocalConfigValue: (input) =>
+                Effect.suspend(() => {
+                  writes += 1;
+                  return Effect.fail(
+                    new GitCommandError({
+                      operation: "test.writeLocalConfigValue",
+                      command: "git config",
+                      cwd: input.cwd,
+                      detail: "config locked",
+                    }),
+                  );
+                }),
+            },
+          }),
+        ),
+      );
+      assert.include(error.detail, "GitHub account could not be saved");
+      assert.strictEqual(writes, 2);
+      assert.strictEqual(invalidated, 0);
+    }).pipe(provided),
+  );
+
+  it.effect("writes no account into a clone made without one", () =>
+    Effect.gen(function* () {
+      const { destinationPath } = yield* accountCloneFixture;
+      let writes = 0;
+      yield* Effect.gen(function* () {
+        const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+        yield* service.cloneRepository({
+          provider: GITHUB,
+          repository: "octocat/t3code",
+          destinationPath,
+          protocol: "https",
+        });
+      }).pipe(
+        Effect.provide(
+          layer({
+            git: {
+              writeLocalConfigValue: () => Effect.sync(() => void (writes += 1)),
+            },
+          }),
+        ),
+      );
+      assert.strictEqual(writes, 0);
+    }).pipe(provided),
   );
 });

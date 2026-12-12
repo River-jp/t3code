@@ -14,6 +14,7 @@ import * as SecretResolver from "../secrets/SecretResolver.ts";
 import * as SourceControlBuiltInDrivers from "../sourceControl/builtInDrivers.ts";
 import * as ServerSourceControlHost from "../sourceControl/ServerSourceControlHost.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
+import { ProjectGitHubAccountResolver } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as WorkflowAgentThreads from "../workflows/WorkflowAgentThreads.ts";
 import { WorkflowAgents } from "../workflows/WorkflowAgents.ts";
@@ -210,6 +211,21 @@ const layerPlatformTest = Layer.mergeAll(
   ProjectCloneTracker.layer.pipe(
     Layer.provide(
       SourceControlRepositoryService.layer.pipe(
+        Layer.provide(
+          Layer.succeed(
+            ProjectGitHubAccountResolver,
+            ProjectGitHubAccountResolver.of({
+              resolve: () => Effect.succeed(null),
+              invalidateAll: Effect.void,
+            }),
+          ),
+        ),
+        Layer.provide(
+          Layer.succeed(
+            SourceControlBuiltInDrivers.SourceControlDrivers,
+            SourceControlBuiltInDrivers.fromInstances([]),
+          ),
+        ),
         Layer.provide(layerGitVcsDriverTest),
         Layer.provide(layerSourceControlProviderRegistryTest),
         Layer.provide(NodeServices.layer),

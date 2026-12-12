@@ -59,10 +59,18 @@ export const SourceControlRepositoryInfo = Schema.Struct({
 });
 export type SourceControlRepositoryInfo = typeof SourceControlRepositoryInfo.Type;
 
+/** A `gh` login on one host, chosen to read and clone a repository as instead of the active account. */
+export const SourceControlGitHubAccountChoice = Schema.Struct({
+  host: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  login: TrimmedNonEmptyString.check(Schema.isMaxLength(100)),
+});
+export type SourceControlGitHubAccountChoice = typeof SourceControlGitHubAccountChoice.Type;
+
 export const SourceControlRepositoryLookupInput = Schema.Struct({
   provider: SourceControlProviderKind,
   repository: TrimmedNonEmptyString,
   cwd: Schema.optional(TrimmedNonEmptyString),
+  githubAccount: Schema.optionalKey(SourceControlGitHubAccountChoice),
 });
 export type SourceControlRepositoryLookupInput = typeof SourceControlRepositoryLookupInput.Type;
 
@@ -72,6 +80,7 @@ export const SourceControlCloneRepositoryInput = Schema.Struct({
   remoteUrl: Schema.optional(TrimmedNonEmptyString),
   destinationPath: TrimmedNonEmptyString,
   protocol: Schema.optional(SourceControlCloneProtocol),
+  githubAccount: Schema.optionalKey(SourceControlGitHubAccountChoice),
 });
 export type SourceControlCloneRepositoryInput = typeof SourceControlCloneRepositoryInput.Type;
 
@@ -132,6 +141,8 @@ export const SourceControlProviderAuth = Schema.Struct({
       }),
     ),
   ),
+  /** The server accepts `githubAccount` on lookup and clone; older servers ignore it and use the default account. */
+  cloneWithAccount: Schema.optionalKey(Schema.Boolean),
 });
 export type SourceControlProviderAuth = typeof SourceControlProviderAuth.Type;
 
