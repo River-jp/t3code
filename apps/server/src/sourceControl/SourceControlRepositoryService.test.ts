@@ -1059,7 +1059,12 @@ describe("cloning as a chosen GitHub account", () => {
             },
           }),
         ),
-        Effect.provideService(HostProcess.Environment, { GIT_CONFIG_COUNT: "1" }),
+        Effect.provideService(HostProcess.Environment, {
+          GIT_CONFIG_COUNT: "1",
+          GIT_CURL_VERBOSE: "1",
+          git_curl_verbose: "1",
+        }),
+        Effect.provideService(HostProcess.Platform, "win32"),
       );
       const [clone] = calls;
       assert.strictEqual(calls.length, 1);
@@ -1069,13 +1074,22 @@ describe("cloning as a chosen GitHub account", () => {
       const env = environmentOf(clone!);
       assert.strictEqual(env.T3CODE_CLONE_TOKEN, ACCOUNT_TOKEN);
       assert.strictEqual(env.GIT_TRACE_REDACT, "1");
-      assert.strictEqual(env.GIT_CONFIG_COUNT, "3");
-      assert.strictEqual(env.GIT_CONFIG_KEY_1, "credential.https://github.com.helper");
+      assert.strictEqual(env.GIT_ALLOW_PROTOCOL, "https");
+      assert.strictEqual(env.GIT_CONFIG_COUNT, "4");
+      assert.strictEqual(env.GIT_CONFIG_KEY_1, "http.https://github.com/.extraHeader");
       assert.strictEqual(env.GIT_CONFIG_VALUE_1, "");
       assert.strictEqual(env.GIT_CONFIG_KEY_2, "credential.https://github.com.helper");
-      assert.include(env.GIT_CONFIG_VALUE_2 ?? "", "$T3CODE_CLONE_TOKEN");
-      assert.isFalse((env.GIT_CONFIG_VALUE_2 ?? "").includes(ACCOUNT_TOKEN));
+      assert.strictEqual(env.GIT_CONFIG_VALUE_2, "");
+      assert.strictEqual(env.GIT_CONFIG_KEY_3, "credential.https://github.com.helper");
+      assert.include(env.GIT_CONFIG_VALUE_3 ?? "", "$T3CODE_CLONE_TOKEN");
+      assert.isFalse((env.GIT_CONFIG_VALUE_3 ?? "").includes(ACCOUNT_TOKEN));
       assert.isFalse(Object.keys(env).includes("GIT_CONFIG_KEY_0"));
+      // Git traces whenever the variable exists, so no spelling may reach it with a value.
+      for (const name of ["GIT_CURL_VERBOSE", "git_curl_verbose"]) {
+        assert.isTrue(name in env);
+        assert.isUndefined(env[name]);
+      }
+      assert.strictEqual(env.GIT_TRACE_CURL, "");
     }).pipe(provided),
   );
 

@@ -68,7 +68,8 @@ export interface SourceControlCloneAccountAccess {
   }) => Effect.Effect<
     {
       readonly gitConfig: ReadonlyArray<readonly [key: string, value: string]>;
-      readonly env: Readonly<Record<string, string>>;
+      /** An `undefined` value removes the variable from git's environment. */
+      readonly env: Readonly<Record<string, string | undefined>>;
     },
     SourceControlRepositoryError
   >;

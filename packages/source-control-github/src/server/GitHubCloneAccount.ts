@@ -51,11 +51,26 @@ function isAccountCloneUrl(cloneUrl: string, host: string): boolean {
   );
 }
 
+/** Windows env keys ignore case, so every inherited spelling is unset. */
+const unsetCurlVerbose = (
+  inherited: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): Record<string, string | undefined> => ({
+  GIT_CURL_VERBOSE: undefined,
+  ...Object.fromEntries(
+    Object.keys(inherited)
+      .filter((name) => platform === "win32" && name.toUpperCase() === "GIT_CURL_VERBOSE")
+      .map((name) => [name, undefined]),
+  ),
+});
+
 /** @public */
 export const make = Effect.gen(function* () {
   const credentials = yield* GitHubCredentials;
   const sourceControlHost = yield* SourceControlHost.SourceControlHost;
   const workingDirectory = yield* HostProcess.WorkingDirectory;
+  const hostEnvironment = yield* HostProcess.Environment;
+  const hostPlatform = yield* HostProcess.Platform;
 
   const accountHost = (account: SourceControlGitHubAccountChoice) => {
     const host = normalizeHost(account.host);
@@ -95,8 +110,10 @@ export const make = Effect.gen(function* () {
         .pipe(Effect.mapError((error) => fail(error.message)));
       const key = `credential.https://${host}.helper`;
       return {
-        // The empty entry drops helpers inherited for this host, so another account's cannot answer first.
+        // The empty entries drop what is inherited for this host, so another account's helper or a
+        // global Authorization header cannot answer first.
         gitConfig: [
+          [`http.https://${host}/.extraHeader`, ""],
           [key, ""],
           [key, CREDENTIAL_HELPER],
         ] as const,
@@ -104,7 +121,10 @@ export const make = Effect.gen(function* () {
           [TOKEN_ENV]: Redacted.value(credential.token),
           GIT_TRACE_REDACT: "1",
           GIT_TRACE_CURL: "",
-          GIT_CURL_VERBOSE: "",
+          // A global `url.*.insteadOf` could otherwise turn the https URL into SSH and use a key.
+          GIT_ALLOW_PROTOCOL: "https",
+          // Git traces whenever this exists, even empty, so it must be removed from the child env.
+          ...unsetCurlVerbose(hostEnvironment, hostPlatform),
           GIT_CONFIG_PARAMETERS: "",
         },
       };
