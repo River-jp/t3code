@@ -116,6 +116,8 @@ export const make = Effect.gen(function* () {
           [`http.https://${host}/.extraHeader`, ""],
           [key, ""],
           [key, CREDENTIAL_HELPER],
+          // The longest insteadOf prefix wins, so this keeps a global https→SSH rewrite from applying.
+          [`url.${cloneUrl}.insteadOf`, cloneUrl],
         ] as const,
         env: {
           [TOKEN_ENV]: Redacted.value(credential.token),

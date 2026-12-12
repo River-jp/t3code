@@ -3,7 +3,6 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -17,7 +16,6 @@ import {
   type SourceControlCloneRepositoryInput,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { driver as githubDriver } from "@t3tools/source-control-github/server/driver";
 import * as GitHubCloneAccount from "@t3tools/source-control-github/server/GitHubCloneAccount";
 import {
   GitHubCredentials,
@@ -87,7 +85,10 @@ interface GitHubAccountFixture {
 
 function githubAccountDrivers(fixture: GitHubAccountFixture | undefined) {
   if (fixture === undefined) {
-    return Layer.succeed(SourceControlBuiltInDrivers.SourceControlDrivers, []);
+    return Layer.succeed(
+      SourceControlBuiltInDrivers.SourceControlDrivers,
+      SourceControlBuiltInDrivers.fromInstances([]),
+    );
   }
   const authStatus = JSON.stringify({
     hosts: {
@@ -121,12 +122,11 @@ function githubAccountDrivers(fixture: GitHubAccountFixture | undefined) {
   return Layer.effect(
     SourceControlBuiltInDrivers.SourceControlDrivers,
     GitHubCloneAccount.make.pipe(
-      Effect.map((cloneAccount) => [
-        {
-          driver: { kind: githubDriver.kind, definition: githubDriver.definition },
-          instance: { ...fakeSourceControlDriverInstance("github"), cloneAccount },
-        },
-      ]),
+      Effect.map((cloneAccount) =>
+        SourceControlBuiltInDrivers.fromInstances([
+          { ...fakeSourceControlDriverInstance("github"), cloneAccount },
+        ]),
+      ),
       Effect.provide(dependencies),
     ),
   );
@@ -1075,7 +1075,10 @@ describe("cloning as a chosen GitHub account", () => {
       assert.strictEqual(env.T3CODE_CLONE_TOKEN, ACCOUNT_TOKEN);
       assert.strictEqual(env.GIT_TRACE_REDACT, "1");
       assert.strictEqual(env.GIT_ALLOW_PROTOCOL, "https");
-      assert.strictEqual(env.GIT_CONFIG_COUNT, "4");
+      assert.strictEqual(env.GIT_CONFIG_COUNT, "5");
+      const cloneUrl = clone!.args[3]!;
+      assert.strictEqual(env.GIT_CONFIG_KEY_4, `url.${cloneUrl}.insteadOf`);
+      assert.strictEqual(env.GIT_CONFIG_VALUE_4, cloneUrl);
       assert.strictEqual(env.GIT_CONFIG_KEY_1, "http.https://github.com/.extraHeader");
       assert.strictEqual(env.GIT_CONFIG_VALUE_1, "");
       assert.strictEqual(env.GIT_CONFIG_KEY_2, "credential.https://github.com.helper");
