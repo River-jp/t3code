@@ -166,6 +166,10 @@ export const SourceControlDiscoveryResult = Schema.Struct({
 });
 export type SourceControlDiscoveryResult = typeof SourceControlDiscoveryResult.Type;
 
+/** Failures a client can act on rather than only display. */
+export const SourceControlFailureReason = Schema.Literals(["project-account-conflict"]);
+export type SourceControlFailureReason = typeof SourceControlFailureReason.Type;
+
 export class SourceControlProviderError extends Schema.TaggedError<SourceControlProviderError>()(
   "SourceControlProviderError",
   {
@@ -176,6 +180,7 @@ export class SourceControlProviderError extends Schema.TaggedError<SourceControl
     repository: Schema.optional(Schema.String),
     reference: Schema.optional(Schema.String),
     detail: Schema.String,
+    reason: Schema.optional(SourceControlFailureReason),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
@@ -254,6 +259,7 @@ export class SourceControlRepositoryError extends Schema.TaggedError<SourceContr
     provider: SourceControlProviderKind,
     operation: Schema.String,
     detail: Schema.String,
+    reason: Schema.optional(SourceControlFailureReason),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {

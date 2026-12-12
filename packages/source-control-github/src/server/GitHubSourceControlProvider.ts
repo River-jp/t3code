@@ -38,6 +38,7 @@ import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import {
   makeProjectScope,
   isProjectGitHubAccountUnreadableError,
+  PROJECT_GITHUB_ACCOUNT_CONFIG_KEY,
   withHostLevelGitHubAccount,
 } from "./ProjectGitHubAccount.ts";
 import {
@@ -359,6 +360,18 @@ class GitHubRepositoryLookupError extends Schema.TaggedError<GitHubRepositoryLoo
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
+
+// Publishing creates the repository as the host-level account, so a checkout that reads GitHub as
+// another account would be unable to reach what it just created.
+class GitHubPublishAccountError extends Schema.TaggedError<GitHubPublishAccountError>()(
+  "GitHubPublishAccountError",
+  {
+    reason: Schema.Literals(["conflict", "unreadable"]),
+    userFacingDetail: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}
+const isGitHubPublishAccountError = Schema.is(GitHubPublishAccountError);
 
 const failure = (detail: string, cause?: unknown) => new GitHubFailure({ detail, cause });
 
@@ -1032,8 +1045,33 @@ export const make = Effect.gen(function* () {
               ),
             }),
         detail: error.detail,
+        ...(isGitHubPublishAccountError(error.cause) && error.cause.reason === "conflict"
+          ? { reason: "project-account-conflict" as const }
+          : {}),
         cause: error.cause,
       });
+
+  const requirePublishAccountMatches = Effect.fn(
+    "GitHubSourceControlProvider.requirePublishAccountMatches",
+  )(function* (cwd: string, viewer: string | null) {
+    const saved = yield* git.readLocalConfigValue(cwd, PROJECT_GITHUB_ACCOUNT_CONFIG_KEY).pipe(
+      Effect.mapError((cause) => {
+        const detail =
+          "The GitHub account saved for this repository could not be read, so it was not published.";
+        return failure(
+          detail,
+          new GitHubPublishAccountError({ reason: "unreadable", userFacingDetail: detail, cause }),
+        );
+      }),
+    );
+    if (saved === null || saved.length === 0) return;
+    if (viewer !== null && viewer.toLowerCase() === saved.toLowerCase()) return;
+    const detail = `This repository uses the GitHub account ${SourceControlProvider.transportSafeSourceControlErrorValue(saved)}, but publishing creates it as the default account. Clear the project's GitHub account to publish.`;
+    return yield* failure(
+      detail,
+      new GitHubPublishAccountError({ reason: "conflict", userFacingDetail: detail }),
+    );
+  });
 
   const readLinkSubject = Effect.fn("GitHubSourceControlProvider.readLinkSubject")(function* (
     input: { readonly cwd: string; readonly url: URL },
@@ -1294,6 +1332,7 @@ export const make = Effect.gen(function* () {
           (environment.GH_HOST ?? "github.com").toLowerCase(),
         );
         const viewer = locator === null ? null : yield* readViewerLogin(locator.host);
+        yield* requirePublishAccountMatches(input.cwd, viewer);
         const owner = locator?.owner ?? viewer;
         const name = locator?.name ?? input.repository.trim();
         const host = locator?.host ?? defaultGitHubHost(environment);

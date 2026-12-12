@@ -978,6 +978,51 @@ it.effect("explains a rejected SSH push after creating the repository", () =>
   }).pipe(Effect.provide(layer({ git: failingPush("authentication_failed") }))),
 );
 
+it.effect("tells the client when publishing is refused over the project's GitHub account", () => {
+  const detail = "This repository uses the GitHub account x, but publishing creates it as me.";
+  const gitArgs: Array<ReadonlyArray<string>> = [];
+  return Effect.gen(function* () {
+    const service = yield* SourceControlRepositoryService.SourceControlRepositoryService;
+    const error = yield* Effect.flip(
+      service.publishRepository({
+        cwd: "/workspace",
+        provider: SourceControlProviderKind.make("github"),
+        repository: "me/t3code",
+        visibility: "private",
+        protocol: "ssh",
+      }),
+    );
+
+    assert.strictEqual(error.reason, "project-account-conflict");
+    assert.strictEqual(error.detail, detail);
+    assert.deepStrictEqual(gitArgs, []);
+  }).pipe(
+    Effect.provide(
+      layer({
+        git: {
+          ensureRemote: (remote) => {
+            gitArgs.push([remote.url]);
+            return Effect.succeed("origin");
+          },
+        },
+        provider: makeProvider({
+          createRepository: (input) =>
+            Effect.fail(
+              new SourceControlProviderError({
+                provider: SourceControlProviderKind.make("github"),
+                operation: "createRepository",
+                cwd: input.cwd,
+                detail,
+                reason: "project-account-conflict",
+                cause: { userFacingDetail: detail },
+              }),
+            ),
+        }),
+      }),
+    ),
+  );
+});
+
 // regression: an auto-selected SSH remote kept failing every later fetch after a refused push
 it.effect("switches an auto-selected remote to HTTPS when the SSH push is refused", () => {
   const gitArgs: Array<ReadonlyArray<string>> = [];

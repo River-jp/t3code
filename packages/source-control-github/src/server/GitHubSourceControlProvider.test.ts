@@ -1,4 +1,4 @@
-import { SourceControlProviderKind } from "@t3tools/contracts";
+import { GitCommandError, SourceControlProviderKind } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -168,6 +168,7 @@ function harness(input: {
   readonly gitFailure?: unknown;
   readonly originUrls?: string;
   readonly projectAccount?: string;
+  readonly projectAccountReadFailure?: boolean;
 }) {
   const git: Array<readonly [string, unknown]> = [];
   const graphqlCalls: Array<GraphQlCall> = [];
@@ -204,12 +205,20 @@ function harness(input: {
         ? Effect.succeed([...(input.localBranches ?? [])])
         : Effect.fail(input.gitFailure as never),
     resolveCommit: () => Effect.succeed({ commitSha: "abc123" }),
+    readLocalConfigValue: () =>
+      input.projectAccountReadFailure
+        ? Effect.fail(
+            new GitCommandError({
+              operation: "GitVcsDriver.readLocalConfigValue",
+              command: "git",
+              cwd: "/repo",
+              detail: "boom",
+            }),
+          )
+        : Effect.succeed(input.projectAccount ?? null),
     ...(input.projectAccount === undefined
       ? {}
-      : {
-          probeWorkTree: () => Effect.succeed({ _tag: "Repository", atRoot: true } as const),
-          readLocalConfigValue: () => Effect.succeed(input.projectAccount ?? null),
-        }),
+      : { probeWorkTree: () => Effect.succeed({ _tag: "Repository", atRoot: true } as const) }),
   };
   const host = TestSourceControlHost.layer({
     git: hostGit,
@@ -1520,7 +1529,7 @@ describe("GitHubSourceControlProvider project account", () => {
       const seen: Array<string | null> = [];
       const { layer, projectCredentialReads } = harness({
         remotes: "",
-        projectAccount: "x",
+        projectAccount: "Me",
         api: {
           rest: (input) =>
             seenAccount.pipe(
@@ -1545,6 +1554,81 @@ describe("GitHubSourceControlProvider project account", () => {
       }).pipe(Effect.provide(layer));
     },
   );
+
+  describe("publishing from a checkout with its own GitHub account", () => {
+    const publishHarness = (config: {
+      readonly projectAccount?: string;
+      readonly projectAccountReadFailure?: boolean;
+    }) => {
+      const requests: Array<string> = [];
+      const { layer } = harness({
+        remotes: "",
+        ...config,
+        api: {
+          rest: (input) =>
+            Effect.sync(() => {
+              requests.push(`${input.method ?? "GET"} ${input.path}`);
+              return input.path === "user"
+                ? restResponse({ login: "me" })
+                : restResponse({
+                    full_name: "me/new",
+                    html_url: "https://github.com/me/new",
+                    ssh_url: "git@github.com:me/new.git",
+                  });
+            }),
+        },
+      });
+      return { layer, requests };
+    };
+    const publish = Effect.gen(function* () {
+      const gh = yield* GitHubSourceControlProvider.make;
+      return yield* gh.createRepository({
+        cwd: "/repo",
+        repository: "me/new",
+        visibility: "private",
+      });
+    });
+
+    it.effect("refuses when the saved account is not the one that creates the repository", () => {
+      const { layer, requests } = publishHarness({ projectAccount: "x" });
+      return Effect.gen(function* () {
+        const error = yield* Effect.flip(publish);
+        assert.strictEqual(error.reason, "project-account-conflict");
+        assert.strictEqual(
+          error.detail,
+          "This repository uses the GitHub account x, but publishing creates it as the default account. Clear the project's GitHub account to publish.",
+        );
+        assert.strictEqual(userFacingSourceControlDetail(error.cause), error.detail);
+        assert.deepStrictEqual(requests, ["GET user"]);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect("proceeds when the saved account is the creating account, ignoring case", () => {
+      const { layer, requests } = publishHarness({ projectAccount: "ME" });
+      return Effect.gen(function* () {
+        yield* publish;
+        assert.deepStrictEqual(requests, ["GET user", "POST user/repos"]);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect("proceeds when no account is saved", () => {
+      const { layer, requests } = publishHarness({});
+      return Effect.gen(function* () {
+        yield* publish;
+        assert.deepStrictEqual(requests, ["GET user", "POST user/repos"]);
+      }).pipe(Effect.provide(layer));
+    });
+
+    it.effect("fails closed when the saved account cannot be read", () => {
+      const { layer, requests } = publishHarness({ projectAccountReadFailure: true });
+      return Effect.gen(function* () {
+        const error = yield* Effect.flip(publish);
+        assert.strictEqual(error.reason, undefined);
+        assert.include(error.detail, "could not be read");
+        assert.deepStrictEqual(requests, ["GET user"]);
+      }).pipe(Effect.provide(layer));
+    });
+  });
 
   it.effect("fails closed when the checkout's account cannot be read", () => {
     const { layer, projectCredentialReads } = harness({

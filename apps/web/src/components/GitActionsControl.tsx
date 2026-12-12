@@ -73,6 +73,7 @@ import {
 import {
   PublishAccountCheckFailed,
   PublishAccountConflict,
+  isProjectAccountConflictError,
   useProjectAccountConflict,
 } from "./PublishAccountConflict";
 import { WizardPopup, WizardHeader, WizardSteps, WizardPanel, WizardFooter } from "./ui/wizard";
@@ -489,6 +490,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   const openingRef = useRef(0);
   const [publishAdvancedOpen, setPublishAdvancedOpen] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [serverRefused, setServerRefused] = useState(false);
   const [publishResult, setPublishResult] = useState<SourceControlPublishRepositoryResult | null>(
     null,
   );
@@ -561,9 +563,15 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
     environmentId: props.environmentId,
     projectId: props.projectId ?? null,
     active: props.open && publishProvider === "github",
-    host: publishHost,
+    hostAccountHost: Option.getOrNull(
+      sourceControlDiscovery.data?.sourceControlProviders.find(
+        (provider) => provider.kind === publishProvider,
+      )?.auth.host ?? Option.none(),
+    ),
     hostAccount: publishAccount,
   });
+  const shownConflictAccount =
+    accountConflict.conflictingAccount ?? (serverRefused ? accountConflict.savedAccount : null);
   const publishedProvider = publishResult
     ? publishProviderOption(publishResult.repository.provider)
     : null;
@@ -593,6 +601,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
     }
 
     setPublishError(null);
+    setServerRefused(false);
     const opening = openingRef.current;
 
     void (async () => {
@@ -609,7 +618,13 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
       if (result._tag === "Failure") {
         if (!isAtomCommandInterrupted(result)) {
           const error = squashAtomCommandFailure(result);
-          setPublishError(thrownErrorMessage(error, m) ?? gt`An error occurred.`);
+          if (isProjectAccountConflictError(error)) {
+            setServerRefused(true);
+            accountConflict.refresh();
+            setPublishError(error.detail);
+          } else {
+            setPublishError(thrownErrorMessage(error, m) ?? gt`An error occurred.`);
+          }
         }
         return;
       }
@@ -628,6 +643,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
     setPublishWizardStep(0);
     setPublishAdvancedOpen(false);
     setPublishError(null);
+    setServerRefused(false);
     setPublishResult(null);
   };
 
@@ -738,15 +754,17 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
           </div>
 
           <div className={cn("space-y-5", publishWizardStep !== 1 && "hidden")}>
-            {accountConflict.conflictingAccount !== null &&
-            props.environmentId !== null &&
-            props.projectId ? (
+            {shownConflictAccount !== null && props.environmentId !== null && props.projectId ? (
               <PublishAccountConflict
                 environmentId={props.environmentId}
                 projectId={props.projectId}
-                account={accountConflict.conflictingAccount}
+                account={shownConflictAccount}
                 hostAccount={publishAccount}
-                refresh={accountConflict.refresh}
+                refresh={() => {
+                  setServerRefused(false);
+                  setPublishError(null);
+                  accountConflict.refresh();
+                }}
               />
             ) : accountConflict.verified ? null : (
               <PublishAccountCheckFailed

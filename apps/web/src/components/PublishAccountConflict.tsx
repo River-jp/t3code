@@ -12,16 +12,30 @@ import { RedactedLogin } from "./settings/SourceControlAccountSettings";
 import { Button } from "./ui/button";
 import { toastManager } from "./ui/toast";
 
+/** The server's refusal to publish over a project's own GitHub account. */
+export function isProjectAccountConflictError(
+  error: unknown,
+): error is { readonly reason: "project-account-conflict"; readonly detail: string } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "reason" in error &&
+    error.reason === "project-account-conflict" &&
+    "detail" in error &&
+    typeof error.detail === "string"
+  );
+}
+
 /**
- * Publishing creates the repository and pushes as the host-level GitHub account. A project that
- * reads GitHub as another account could not reach the new repository, so it must not publish
- * until that choice is cleared.
+ * Publishing creates the repository as the host-level account, which a project reading GitHub as
+ * another account cannot reach. The server refuses it too; this warns first. A saved account
+ * matches only when both host and login do, so an unknown host fails closed.
  */
 export function useProjectAccountConflict(input: {
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   readonly active: boolean;
-  readonly host: string;
+  readonly hostAccountHost: string | null;
   readonly hostAccount: string | null;
 }) {
   const { environmentId, projectId } = input;
@@ -31,16 +45,26 @@ export function useProjectAccountConflict(input: {
       ? sourceControlEnvironment.projectGitHubAccount({ environmentId, input: { projectId } })
       : null,
   );
-  const saved = query.data;
+  // A server from before this read has no saved account to read; it refuses the publish itself.
+  const saved = query.unknownMethod ? null : query.data;
+  const savedAccount = saved?.account ?? null;
+  const sameHost =
+    saved?.host != null &&
+    input.hostAccountHost !== null &&
+    saved.host.toLowerCase() === input.hostAccountHost.toLowerCase();
   const conflictingAccount =
-    saved?.account != null &&
-    saved.host?.toLowerCase() === input.host.toLowerCase() &&
-    saved.account.toLowerCase() !== input.hostAccount?.toLowerCase()
-      ? saved.account
+    savedAccount !== null &&
+    !(
+      sameHost &&
+      input.hostAccount !== null &&
+      savedAccount.toLowerCase() === input.hostAccount.toLowerCase()
+    )
+      ? savedAccount
       : null;
   return {
     conflictingAccount,
-    verified: !checks || saved !== null,
+    savedAccount,
+    verified: !checks || query.unknownMethod || query.data !== null,
     error: query.error,
     refresh: query.refresh,
   };
