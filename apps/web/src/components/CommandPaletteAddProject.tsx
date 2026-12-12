@@ -4,12 +4,13 @@ import {
 } from "@t3tools/client-runtime/operations/projects";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import type { SourceControlProviderKind } from "@t3tools/contracts";
-import { FolderGit2Icon, LinkIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, FolderGit2Icon, LinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { T, useGT } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 
 import { sourceControlIcon } from "~/sourceControlPresentation";
 import { ITEM_ICON_CLASS } from "./CommandPalette.logic";
+import { RedactedLogin } from "./settings/SourceControlAccountSettings";
 import { Button } from "./ui/button";
 import { Kbd, KbdGroup } from "./ui/kbd";
 import { PickerRowContent } from "./ui/picker-row-content";
@@ -119,6 +120,74 @@ export function NewProjectPublishHostPicker(props: {
         </SelectPopup>
       </Select>
     </span>
+  );
+}
+
+// A login is never empty, so it cannot collide with a real account.
+const DEFAULT_ACCOUNT_VALUE = "";
+
+/** Which signed-in GitHub account an added or cloned project reads as; null keeps the default. */
+export function AddProjectGitHubAccountPicker(props: {
+  readonly host: string;
+  readonly logins: ReadonlyArray<string>;
+  readonly value: string | null;
+  readonly disabled: boolean;
+  readonly onValueChange: (login: string | null) => void;
+}) {
+  const gt = useGT();
+  const [revealed, setRevealed] = useState(false);
+  return (
+    <div className="flex shrink-0 items-center gap-2 px-4 pt-2 pb-1">
+      <span className="min-w-0 truncate text-muted-foreground text-xs">
+        <T>
+          GitHub account on <Var>{props.host}</Var>
+        </T>
+      </span>
+      <Select
+        disabled={props.disabled}
+        value={props.value ?? DEFAULT_ACCOUNT_VALUE}
+        onValueChange={(login) => {
+          if (typeof login === "string") {
+            props.onValueChange(login === DEFAULT_ACCOUNT_VALUE ? null : login);
+          }
+        }}
+      >
+        <SelectTrigger size="xs" variant="ghost" aria-label={gt`GitHub account`}>
+          <SelectValue>
+            {(login: string) =>
+              login === DEFAULT_ACCOUNT_VALUE ? (
+                gt`Default account`
+              ) : (
+                <RedactedLogin revealed={revealed} account={login} />
+              )
+            }
+          </SelectValue>
+        </SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>
+          <SelectItem hideIndicator value={DEFAULT_ACCOUNT_VALUE}>
+            <T>Default account</T>
+          </SelectItem>
+          {props.logins.map((login, index) => (
+            <SelectItem key={login} hideIndicator value={login}>
+              <RedactedLogin
+                revealed={revealed}
+                account={login}
+                label={gt`Account ${{ number: index + 1 }}`}
+              />
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
+      <Button
+        size="icon-xs"
+        variant="ghost-muted"
+        onClick={() => setRevealed((current) => !current)}
+        aria-label={revealed ? gt`Hide GitHub accounts` : gt`Reveal GitHub accounts`}
+        aria-pressed={revealed}
+      >
+        {revealed ? <EyeOffIcon /> : <EyeIcon />}
+      </Button>
+    </div>
   );
 }
 

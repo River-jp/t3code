@@ -6865,6 +6865,8 @@
   "e4bcec8832791e02": "Échec de l’ouverture du projet",
   "2ec3448d40aa5a90": "Impossible d’ajouter le projet",
   "5082405bb2a3d920": "Cette connexion ne peut pas ajouter de projets.",
+  "f76302a38fd26b76": "GitHub account not saved",
+  "7ed40966c49abc58": "The project was added, but its GitHub account could not be saved. Set it in the project's settings.",
   "fcd156036dc2d6e9": "Impossible de changer l’espace de travail.",
   "a4c53bf5d0a7ed47": "Dossier du projet mis à jour",
   "89b07083f1587c13": "Espace de travail de la conversation mis à jour",
@@ -6928,10 +6930,23 @@
   "dbc0288da29ce1d4": "Recherche dans les messages…",
   "360702bf29668cf7": "Chargement des dossiers...",
   "4ed38c1a6fa4aa3a": "Hôte du nouveau dépôt",
+  "19130e40b85bb7a5": "GitHub account",
+  "762c149e801b5e21": "Default account",
+  "988c50e4064bcff2": ["Compte ", ["number"]],
+  "8a806204a5bc15ea": "Hide GitHub accounts",
+  "8a04f0e84e93e117": "Reveal GitHub accounts",
   "7c3adb711cde1998": ["Crée ", ["path"]],
   "14bbcad4e392e8f7": ["Crée ", ["path"], " sur ", ["environment"]],
   "6eec45bef8f0e62d": ["Dans ", ["root"]],
   "9866fe39429ead09": ["Dans ", ["root"], " sur ", ["environment"]],
+  "61382705f4cb01e5": [
+    "GitHub account on ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "a53fb5c2c4ea1862": "Default account",
   "640914bc91985c4c": "Dépôt",
   "50582c6b45965a9f": "Naviguer",
   "9db16884c1c9d324": "Retour",
@@ -7706,10 +7721,6 @@
   "f09f5d0ff34c855e": ["Aussi sur ", ["labels"]],
   "b288326dbc315f0e": ["Sur ", ["labels"]],
   "9f542cb8626bb9b9": "Could not set the GitHub account",
-  "19130e40b85bb7a5": "GitHub account",
-  "988c50e4064bcff2": ["Compte ", ["number"]],
-  "8a806204a5bc15ea": "Hide GitHub accounts",
-  "8a04f0e84e93e117": "Reveal GitHub accounts",
   "afb111771c44e4f8": "Which GitHub account should this project use?",
   "e4d7fd52cd810cc7": [
     "Several accounts are signed in on ",
@@ -7917,7 +7928,6 @@
   "a528c6414f45ce0d": "Clear project account",
   "869eb6f3a49235b5": "This connection cannot change a project's GitHub account.",
   "f31a29627041c2a9": "Checking the project's GitHub account…",
-  "9bbecec926c3b695": "Réessayer",
   "097873d204a07603": [
     [
       "term",
@@ -18471,7 +18481,7 @@
     },
     ", or choose another account."
   ],
-  "5acaf61225717fe3": "Use default",
+  "5acaf61225717fe3": "Utiliser la valeur par défaut",
   "007bed5a1a2b12b3": [
     "Sign in with",
     " ",

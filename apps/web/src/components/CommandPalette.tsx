@@ -241,6 +241,8 @@ import {
   type AddProjectCloneFlow,
   type AddProjectEnvironmentOption,
   buildPaletteRemoteSourceReadiness,
+  githubAccountPickerOptions,
+  type GitHubAccountPickerOptions,
   errorMessage,
   getEnvironmentBrowsePlatform,
   remoteProjectInputPlaceholder,
@@ -261,6 +263,7 @@ import {
   buildProjectSearchItems,
 } from "./CommandPaletteProjectItems";
 import {
+  AddProjectGitHubAccountPicker,
   CommandPaletteSubmitButton,
   NewProjectPublishHostPicker,
   NewProjectSummary,
@@ -554,6 +557,9 @@ function OpenCommandPaletteDialog(props: {
   const startProjectClone = useAtomCommand(sourceControlEnvironment.startProjectClone, {
     reportFailure: false,
   });
+  const setProjectGitHubAccount = useAtomCommand(sourceControlEnvironment.setProjectGitHubAccount, {
+    reportFailure: false,
+  });
   const stopThreadSession = useAtomCommand(threadEnvironment.stopSession, {
     reportFailure: false,
   });
@@ -650,6 +656,7 @@ function OpenCommandPaletteDialog(props: {
     null,
   );
   const [isPickingProjectFolder, setIsPickingProjectFolder] = useState(false);
+  const [githubAccountChoice, setGithubAccountChoice] = useState<string | null>(null);
   const [addProjectCloneFlow, setAddProjectCloneFlow] = useState<AddProjectCloneFlow | null>(null);
   const [newProjectFlow, setNewProjectFlow] = useState<{
     readonly environmentId: EnvironmentId;
@@ -898,6 +905,28 @@ function OpenCommandPaletteDialog(props: {
   const isBrowsing = browsePath.isBrowsing;
   const browseDirectoryPath = browsePath.directoryPath;
   const paletteMode = getCommandPaletteMode({ currentView, isBrowsing });
+  // Accounts apply to HTTPS clones, so a pasted URL offers them only when it names an HTTPS host.
+  const githubAccountPicker: GitHubAccountPickerOptions | null = (() => {
+    if (!canCreateProject || workspaceFolder !== null || newProjectFlow !== null) return null;
+    const discovery = sourceControlDiscovery.data;
+    if (addProjectCloneFlow === null) {
+      return isBrowsing ? githubAccountPickerOptions(discovery, { kind: "default-host" }) : null;
+    }
+    const provider = addProjectRemoteSourceProvider(addProjectCloneFlow.source);
+    if (provider === "github")
+      return githubAccountPickerOptions(discovery, { kind: "default-host" });
+    if (provider !== null) return null;
+    return githubAccountPickerOptions(discovery, {
+      kind: "url",
+      url: addProjectCloneFlow.step === "confirm" ? addProjectCloneFlow.remoteUrl : query,
+    });
+  })();
+  const chosenGitHubLogin =
+    githubAccountPicker?.logins.find((login) => login === githubAccountChoice) ?? null;
+  const chosenGitHubAccount =
+    githubAccountPicker !== null && chosenGitHubLogin !== null
+      ? { host: githubAccountPicker.host, login: chosenGitHubLogin }
+      : null;
   const getAddProjectInitialQueryForEnvironment = (environmentId: EnvironmentId | null): string => {
     const environment = environments.find((candidate) => candidate.environmentId === environmentId);
     return getAddProjectInitialQuery(environment?.serverConfig?.settings.addProjectBaseDirectory);
@@ -2258,6 +2287,8 @@ function OpenCommandPaletteDialog(props: {
     readonly currentProjectCwd: string | null;
     /** A native or WSL picker returned this physical folder instead of typed text. */
     readonly pathSource?: "typed" | "picked";
+    /** Set when the account picker was on screen; its login is null for the default account. */
+    readonly githubAccountPicker?: { readonly login: string | null };
   };
   type AddProjectSubmission = {
     readonly isCurrentView: () => boolean;
@@ -2452,7 +2483,23 @@ function OpenCommandPaletteDialog(props: {
       }
       return;
     }
-    requestProjectGitHubAccountPrompt(scopeProjectRef(input.environmentId, projectId));
+    if (input.githubAccountPicker === undefined) {
+      requestProjectGitHubAccountPrompt(scopeProjectRef(input.environmentId, projectId));
+    } else if (input.githubAccountPicker.login !== null) {
+      const saved = await setProjectGitHubAccount({
+        environmentId: input.environmentId,
+        input: { projectId, account: input.githubAccountPicker.login },
+      });
+      if (saved._tag === "Failure" && !isAtomCommandInterrupted(saved)) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "warning",
+            title: gt`GitHub account not saved`,
+            description: gt`The project was added, but its GitHub account could not be saved. Set it in the project's settings.`,
+          }),
+        );
+      }
+    }
 
     const navigationResult = await settlePromise(() =>
       openAddedProject(
@@ -2537,6 +2584,9 @@ function OpenCommandPaletteDialog(props: {
         platform: browseEnvironmentPlatform,
         currentProjectCwd: currentProjectCwdForBrowse,
         pathSource,
+        ...(githubAccountPicker !== null && addProjectCloneFlow === null
+          ? { githubAccountPicker: { login: chosenGitHubLogin } }
+          : {}),
       },
       closeProjectView,
     );
@@ -2667,6 +2717,7 @@ function OpenCommandPaletteDialog(props: {
         input: {
           provider,
           repository: rawRepository,
+          ...(chosenGitHubAccount === null ? {} : { githubAccount: chosenGitHubAccount }),
         },
       });
       if (lookupGeneration !== cloneLookupGeneration.current) return;
@@ -2761,8 +2812,13 @@ function OpenCommandPaletteDialog(props: {
         projectId: newProjectId(),
         title: inferProjectTitleFromPath(destinationPath),
         createdAt: new Date().toISOString(),
-        remoteUrl: addProjectCloneFlow.remoteUrl,
+        // An account clones over HTTPS only; the lookup's default can be the SSH URL.
+        remoteUrl:
+          chosenGitHubAccount === null
+            ? addProjectCloneFlow.remoteUrl
+            : (addProjectCloneFlow.repository?.url ?? addProjectCloneFlow.remoteUrl),
         destinationPath,
+        ...(chosenGitHubAccount === null ? {} : { githubAccount: chosenGitHubAccount }),
       },
     });
     setIsRemoteProjectCloning(false);
@@ -3674,6 +3730,15 @@ function OpenCommandPaletteDialog(props: {
             addProjectCloneFlow.repository?.nameWithOwner ?? addProjectCloneFlow.repositoryInput
           }
           description={addProjectCloneFlow.repository?.url ?? addProjectCloneFlow.remoteUrl}
+        />
+      ) : null}
+      {githubAccountPicker !== null ? (
+        <AddProjectGitHubAccountPicker
+          host={githubAccountPicker.host}
+          logins={githubAccountPicker.logins}
+          value={chosenGitHubLogin}
+          disabled={isRemoteProjectPending}
+          onValueChange={setGithubAccountChoice}
         />
       ) : null}
       {workspaceFolderError ? (

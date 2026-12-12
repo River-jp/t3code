@@ -949,6 +949,40 @@ export function remoteProjectInputPlaceholder(
   );
 }
 
+export interface GitHubAccountPickerOptions {
+  readonly host: string;
+  readonly logins: ReadonlyArray<string>;
+}
+
+/**
+ * The accounts worth asking about: at least two signed in on the host, none of them a token
+ * variable (which `gh` cannot be asked for by name), and a server that applies a choice at all.
+ * Accounts apply to HTTPS only, so a pasted URL names its own host and anything else offers none.
+ */
+export function githubAccountPickerOptions(
+  discovery: SourceControlDiscoveryResult | null | undefined,
+  target: { readonly kind: "default-host" } | { readonly kind: "url"; readonly url: string },
+): GitHubAccountPickerOptions | null {
+  const github = discovery?.sourceControlProviders.find((provider) => provider.kind === "github");
+  if (github?.auth.cloneWithAccount !== true) return null;
+  const defaultHost = github.auth.host._tag === "Some" ? github.auth.host.value : "github.com";
+  const host = (() => {
+    if (target.kind === "default-host") return defaultHost.toLowerCase();
+    const url = URL.parse(target.url.trim());
+    return url?.protocol === "https:" ? url.host.toLowerCase() : null;
+  })();
+  if (host === null) return null;
+  const logins = (github.auth.accounts ?? [])
+    .filter(
+      (account) =>
+        account.authenticated &&
+        account.environmentVariable === undefined &&
+        account.host.toLowerCase() === host,
+    )
+    .map((account) => account.account);
+  return logins.length >= 2 ? { host, logins } : null;
+}
+
 export function buildPaletteRemoteSourceReadiness(
   discovery: SourceControlDiscoveryResult | null,
   resolve: MessageResolver = m,
