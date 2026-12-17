@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Loopback-only HTTP/SSE transport bypasses EnvHttpProxyAgent so the Bearer token never leaves 127.0.0.1.
+// oxlint-disable effecttsgo/node-builtin-import -- Loopback-only HTTP/SSE transport uses a dedicated non-proxy agent so the Bearer token never leaves 127.0.0.1 even under NODE_USE_ENV_PROXY.
 import * as NodeHttp from "node:http";
 
 import {
@@ -56,6 +56,11 @@ const MAX_SSE_FRAME_BYTES = 1024 * 1024;
 const MAX_ERROR_BODY_BYTES = 16 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_MUTATION_TIMEOUT_MS = 60_000;
+
+// NODE_USE_ENV_PROXY would route the Bearer token through HTTP_PROXY for any agent built without an
+// explicit `proxyEnv` (Node docs); `proxyEnv: {}` opts out so the loopback daemon is never proxied.
+// keepAlive stays off so per-request and long-lived SSE sockets close with their request.
+const daemonLoopbackAgent = new NodeHttp.Agent({ keepAlive: false, proxyEnv: {} });
 
 export interface DaemonEndpoint {
   readonly port: number;
@@ -250,6 +255,7 @@ const requestJson = Effect.fn("T3FlowClient.request")(function* <A, R = never>(
 
     const req = NodeHttp.request(
       {
+        agent: daemonLoopbackAgent,
         host: "127.0.0.1",
         port,
         path: options.path,
@@ -345,6 +351,7 @@ export const openSseStream = Effect.fn("T3FlowClient.openSseStream")(function* (
       let settled = false;
       const req = NodeHttp.request(
         {
+          agent: daemonLoopbackAgent,
           host: "127.0.0.1",
           port,
           path,
