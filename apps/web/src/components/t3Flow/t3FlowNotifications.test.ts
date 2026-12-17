@@ -88,8 +88,7 @@ describe("t3FlowNotifications helpers", () => {
     ]);
   });
 
-  it("handles same-millisecond post-resync baseline by AsyncResult identity", () => {
-    const tracker = createT3FlowAttentionTracker();
+  describe("attention tracker", () => {
     const makeAttention = (approvalIds: string[]): T3FlowAttentionResult => ({
       items: approvalIds.map((id) => ({
         approval: {
@@ -123,29 +122,40 @@ describe("t3FlowNotifications helpers", () => {
       activeRunIds: [],
       queuedRunIds: [],
     });
+    const success = (approvalIds: string[]) =>
+      AsyncResult.success(makeAttention(approvalIds), { timestamp: 1_700_000_000_000 });
 
-    const r1 = AsyncResult.success(makeAttention(["appr_1"]), { timestamp: 1_700_000_000_000 });
-    expect(tracker.process(r1)).toEqual({ staleKeys: [], newEntries: [] });
+    it("keeps only the first snapshot silent and announces approvals first seen in a resync", () => {
+      const tracker = createT3FlowAttentionTracker();
+      expect(tracker.process(success(["appr_1"]))).toEqual({ staleKeys: [], newEntries: [] });
 
-    // Resync occurs: stale emission of exact same r1 is ignored, while a fresh AsyncResult
-    // created at the exact same millisecond timestamp resets the baseline cleanly.
-    tracker.markResync();
-    expect(tracker.process(r1)).toBeNull();
-
-    const r2SameMs = AsyncResult.success(makeAttention(["appr_2"]), {
-      timestamp: 1_700_000_000_000,
+      // A resync/reconnect snapshot is a normal diff: known keys stay quiet, new ones are announced,
+      // vanished ones are pruned.
+      expect(tracker.process(success(["appr_1"]))).toEqual({ staleKeys: [], newEntries: [] });
+      const update = tracker.process(success(["appr_2", "appr_3"]));
+      expect(update?.staleKeys).toEqual(["approval:appr_1"]);
+      expect(update?.newEntries.map((entry) => entry.key)).toEqual([
+        "approval:appr_2",
+        "approval:appr_3",
+      ]);
     });
-    expect(tracker.process(r2SameMs)).toEqual({
-      staleKeys: ["approval:appr_1"],
-      newEntries: [],
-    });
 
-    // Subsequent emission after baseline notifies only truly new entries.
-    const r3 = AsyncResult.success(makeAttention(["appr_2", "appr_3"]), {
-      timestamp: 1_700_000_000_000,
+    it("does not re-baseline or re-announce across a detach and reattach", () => {
+      const tracker = createT3FlowAttentionTracker();
+      tracker.process(success(["appr_1"]));
+      expect(tracker.process(success(["appr_1", "appr_2"]))?.newEntries).toHaveLength(1);
+
+      // Detached: the daemon stopped or the connection dropped; the tracker is kept as-is. Transient
+      // loading results are ignored, then the fresh snapshot is diffed against what was seen.
+      expect(tracker.process(AsyncResult.waiting(success(["appr_1", "appr_2"])))).toBeNull();
+      expect(tracker.process(success(["appr_1", "appr_2", "appr_3"]))).toEqual({
+        staleKeys: [],
+        newEntries: [expect.objectContaining({ key: "approval:appr_3" })],
+      });
+      expect(tracker.process(success(["appr_3"]))).toEqual({
+        staleKeys: ["approval:appr_1", "approval:appr_2"],
+        newEntries: [],
+      });
     });
-    const update = tracker.process(r3);
-    expect(update?.staleKeys).toEqual([]);
-    expect(update?.newEntries.map((entry) => entry.key)).toEqual(["approval:appr_3"]);
   });
 });

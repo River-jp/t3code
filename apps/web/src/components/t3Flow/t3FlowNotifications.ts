@@ -7,6 +7,7 @@ import { createElement } from "react";
 
 import { getClientSettings, subscribeClientSettings } from "~/hooks/useSettings";
 import { m } from "~/i18n/messages";
+import { environmentSummaries } from "~/state/presentation";
 import { t3FlowCapableEnvironmentIdsAtom, t3FlowEnvironment } from "~/state/t3Flow";
 import {
   hasDesktopNotifications,
@@ -86,28 +87,23 @@ export interface T3FlowAttentionTrackerUpdate {
   readonly newEntries: ReadonlyArray<AttentionSnapshotEntry>;
 }
 
+/**
+ * Only the first snapshot is a silent baseline. Every later snapshot (including one fetched after a
+ * resync or reconnect) is authoritative: unseen keys are announced, vanished keys are pruned.
+ * Approval ids are persistent daemon ids, so a key announced once is never announced again.
+ */
 export function createT3FlowAttentionTracker() {
   let hasBaseline = false;
-  let awaitingResyncBaseline = false;
-  let lastSuccessResult: unknown = null;
-  let resyncBaselineSnapshot: unknown = null;
   const seenKeys = new Set<string>();
   const activeKeys = new Set<string>();
 
   return {
     reset(): ReadonlyArray<string> {
       hasBaseline = false;
-      awaitingResyncBaseline = false;
-      lastSuccessResult = null;
-      resyncBaselineSnapshot = null;
       seenKeys.clear();
       const cleared = Array.from(activeKeys);
       activeKeys.clear();
       return cleared;
-    },
-    markResync(): void {
-      awaitingResyncBaseline = true;
-      resyncBaselineSnapshot = lastSuccessResult;
     },
     process(
       result: AsyncResult.AsyncResult<T3FlowAttentionResult, unknown>,
@@ -115,32 +111,9 @@ export function createT3FlowAttentionTracker() {
       if (result._tag !== "Success" || result.waiting) {
         return null;
       }
-      lastSuccessResult = result;
 
       const entries = extractT3FlowAttentionEntries(result.value);
       const currentKeys = new Set(entries.map((entry) => entry.key));
-
-      if (!hasBaseline || awaitingResyncBaseline) {
-        if (awaitingResyncBaseline && result === resyncBaselineSnapshot) {
-          return null;
-        }
-        const staleKeys: string[] = [];
-        for (const key of activeKeys) {
-          if (!currentKeys.has(key)) {
-            staleKeys.push(key);
-            activeKeys.delete(key);
-          }
-        }
-        seenKeys.clear();
-        for (const key of currentKeys) {
-          seenKeys.add(key);
-          activeKeys.add(key);
-        }
-        hasBaseline = true;
-        awaitingResyncBaseline = false;
-        resyncBaselineSnapshot = null;
-        return { staleKeys, newEntries: [] };
-      }
 
       const staleKeys: string[] = [];
       for (const key of activeKeys) {
@@ -152,12 +125,15 @@ export function createT3FlowAttentionTracker() {
 
       const newEntries: AttentionSnapshotEntry[] = [];
       for (const entry of entries) {
+        activeKeys.add(entry.key);
         if (!seenKeys.has(entry.key)) {
           seenKeys.add(entry.key);
-          activeKeys.add(entry.key);
-          newEntries.push(entry);
+          if (hasBaseline) {
+            newEntries.push(entry);
+          }
         }
       }
+      hasBaseline = true;
       return { staleKeys, newEntries };
     },
   };
@@ -305,34 +281,43 @@ export function startT3FlowNotifications(
     }
   };
 
+  const trackers = new Map<EnvironmentId, ReturnType<typeof createT3FlowAttentionTracker>>();
+
+  // Seen keys outlive a dropped connection or a stopped daemon; only a removed environment, disabled
+  // notifications or teardown forget them, so reconnecting neither re-baselines nor re-announces.
+  const forgetEnvironment = (environmentId: EnvironmentId) => {
+    const tracker = trackers.get(environmentId);
+    if (!tracker) return;
+    trackers.delete(environmentId);
+    for (const key of tracker.reset()) {
+      callbacks.untrackFlowNotification(t3FlowNotificationTag(environmentId, key));
+    }
+    closeToasts((toast) => toast.environmentId === environmentId);
+  };
+
   const watchEnvironment = (environmentId: EnvironmentId): WatchedFlowEnvironment => {
     let stopPassive: (() => void) | null = null;
     let stopAttention: (() => void) | null = null;
 
-    let lastResyncVersion = 0;
-    const tracker = createT3FlowAttentionTracker();
-
-    const cleanupAttentionTracking = () => {
-      for (const key of tracker.reset()) {
-        callbacks.untrackFlowNotification(t3FlowNotificationTag(environmentId, key));
-      }
-      closeToasts((entry) => entry.environmentId === environmentId);
-    };
+    let tracker = trackers.get(environmentId);
+    if (!tracker) {
+      tracker = createT3FlowAttentionTracker();
+      trackers.set(environmentId, tracker);
+    }
+    const attentionTracker = tracker;
 
     const detachAttention = () => {
       stopAttention?.();
       stopAttention = null;
-      cleanupAttentionTracking();
     };
 
     const attachAttention = () => {
       if (stopAttention !== null) return;
-      tracker.reset();
 
       stopAttention = registry.subscribe(
         t3FlowEnvironment.passiveAttention({ environmentId, input: {} }),
         (result) => {
-          const update = tracker.process(result);
+          const update = attentionTracker.process(result);
           if (!update) return;
 
           for (const key of update.staleKeys) {
@@ -351,17 +336,6 @@ export function startT3FlowNotifications(
 
     const attachPassive = () => {
       if (stopPassive !== null) return;
-      lastResyncVersion = registry.get(t3FlowEnvironment.passiveResyncVersion(environmentId));
-
-      const unsubResync = registry.subscribe(
-        t3FlowEnvironment.passiveResyncVersion(environmentId),
-        (resyncVersion) => {
-          if (resyncVersion !== lastResyncVersion) {
-            lastResyncVersion = resyncVersion;
-            tracker.markResync();
-          }
-        },
-      );
 
       const unsubDaemon = registry.subscribe(
         t3FlowEnvironment.passiveDaemonStatus(environmentId),
@@ -376,7 +350,6 @@ export function startT3FlowNotifications(
       );
 
       stopPassive = () => {
-        unsubResync();
         unsubDaemon();
         detachAttention();
       };
@@ -416,12 +389,15 @@ export function startT3FlowNotifications(
     }
     const capableIds = enabled ? registry.get(t3FlowCapableEnvironmentIdsAtom) : [];
     const activeIds = new Set(capableIds);
+    const knownIds = new Set(enabled ? registry.get(environmentSummaries.environmentIdsAtom) : []);
 
     for (const [environmentId, entry] of watched) {
       if (activeIds.has(environmentId)) continue;
       entry.stop();
       watched.delete(environmentId);
-      closeToasts((toast) => toast.environmentId === environmentId);
+    }
+    for (const environmentId of trackers.keys()) {
+      if (!knownIds.has(environmentId)) forgetEnvironment(environmentId);
     }
     for (const environmentId of capableIds) {
       if (!watched.has(environmentId)) {
@@ -432,17 +408,22 @@ export function startT3FlowNotifications(
 
   const unsubSettings = subscribeClientSettings(syncEnvironments);
   const unsubCapable = registry.subscribe(t3FlowCapableEnvironmentIdsAtom, syncEnvironments);
+  const unsubKnown = registry.subscribe(environmentSummaries.environmentIdsAtom, syncEnvironments);
   const unsubRoute = router.subscribe("onResolved", closeOpenedFlowRunToasts);
   syncEnvironments();
 
   return () => {
     unsubSettings();
     unsubCapable();
+    unsubKnown();
     unsubRoute();
     for (const entry of watched.values()) {
       entry.stop();
     }
     watched.clear();
+    for (const environmentId of Array.from(trackers.keys())) {
+      forgetEnvironment(environmentId);
+    }
     closeToasts(() => true);
   };
 }
