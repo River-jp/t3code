@@ -8,7 +8,6 @@ import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, ClockIcon, Trash2Icon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
-import { m } from "~/i18n/messages";
 import { useEnvironmentQuery } from "~/state/query";
 import { t3FlowEnvironment } from "~/state/t3Flow";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -91,7 +90,7 @@ export function T3FlowCooldownsPanel({
       toastManager.add({
         type: "error",
         title: gt`Could not clear cooldowns`,
-        description: thrownErrorMessage(error, m) ?? gt`The cooldown request failed.`,
+        description: thrownErrorMessage(error, messages) ?? gt`The cooldown request failed.`,
       });
       return;
     }

@@ -10,6 +10,7 @@ import { HttpClient } from "effect/http";
 
 import { definition } from "../shared/definition.ts";
 
+import * as GitHubAgentEnvironment from "./gitHubAgentEnvironment.ts";
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubCloneAccount from "./GitHubCloneAccount.ts";
@@ -123,6 +124,7 @@ const makeInstance = Effect.gen(function* () {
       invalidateCredentials: makeInvalidateCredentials,
       isRepositoryStarred: makeIsRepositoryStarred,
       starRepository: makeStarRepository,
+      agentEnvironment: GitHubAgentEnvironment.make,
     }),
     services,
   );

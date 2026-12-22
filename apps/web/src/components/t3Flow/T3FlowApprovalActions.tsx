@@ -13,7 +13,6 @@ import { useState } from "react";
 import { openInEditorMenuLabel } from "~/editorLabels";
 import { useOpenInPreferredEditor, usePreferredEditor } from "~/editorPreferences";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { t3FlowEnvironment } from "~/state/t3Flow";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -114,7 +113,7 @@ export function T3FlowApprovalActions({
       toastManager.add({
         type: "error",
         title: gt`Could not resolve approval`,
-        description: thrownErrorMessage(error, m) ?? gt`The approval request failed.`,
+        description: thrownErrorMessage(error, messages) ?? gt`The approval request failed.`,
       });
       return;
     }
@@ -142,7 +141,7 @@ export function T3FlowApprovalActions({
       toastManager.add({
         type: "error",
         title: gt`Could not open worktree in editor`,
-        description: thrownErrorMessage(error, m) ?? gt`Failed to launch editor.`,
+        description: thrownErrorMessage(error, messages) ?? gt`Failed to launch editor.`,
       });
     }
   };

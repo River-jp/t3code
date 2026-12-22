@@ -182,6 +182,7 @@ function harness(options: {
           ]),
         ),
         Layer.mock(PullRequestService.PullRequestService)({
+          pollsChecks: () => false,
           invalidate: (input, invalidateOptions) =>
             Effect.sync(() => {
               events.push(

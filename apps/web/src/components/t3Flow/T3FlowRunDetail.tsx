@@ -17,7 +17,6 @@ import {
 import { useState } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { m } from "~/i18n/messages";
 import { useEnvironmentQuery } from "~/state/query";
 import { t3FlowEnvironment } from "~/state/t3Flow";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -164,7 +163,7 @@ export function T3FlowRunDetail({
       toastManager.add({
         type: "error",
         title: gt`Run action failed`,
-        description: thrownErrorMessage(error, m) ?? gt`The run command failed.`,
+        description: thrownErrorMessage(error, messages) ?? gt`The run command failed.`,
       });
       return;
     }

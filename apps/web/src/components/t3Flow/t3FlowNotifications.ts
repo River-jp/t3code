@@ -1,12 +1,11 @@
 import type { EnvironmentId, T3FlowAttentionResult } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
 import type { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 import { CircleAlertIcon, ShieldQuestionIcon } from "lucide-react";
 import { createElement } from "react";
 
 import { getClientSettings, subscribeClientSettings } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
 import { environmentSummaries } from "~/state/presentation";
 import { t3FlowCapableEnvironmentIdsAtom, t3FlowEnvironment } from "~/state/t3Flow";
 import {
@@ -14,6 +13,7 @@ import {
   hasNotificationSound,
   playNotificationSound,
 } from "~/threadNotifications";
+import type { MessageResolver } from "~/i18n/messages";
 import { toastManager } from "../ui/toast";
 
 const TAG_HASH_OFFSET_BASIS = 0xcbf29ce484222325n;
@@ -48,6 +48,7 @@ interface AttentionSnapshotEntry {
   readonly kind: "approval" | "runError";
   readonly runId: string;
   readonly nodeId: string | null;
+  /** Resolved when shown: the catalog of the language on screen loads asynchronously. */
   readonly title: string;
   readonly body: string;
 }
@@ -57,7 +58,7 @@ export function extractT3FlowAttentionEntries(
 ): ReadonlyArray<AttentionSnapshotEntry> {
   const entries: AttentionSnapshotEntry[] = [];
   for (const item of attention.items) {
-    const title = m(msg("Flow approval needed"));
+    const title = msg("Flow approval needed");
     const nodeLabel = item.nodeTitle ?? item.nodeId;
     const body = nodeLabel ? `${item.workflowId} · ${nodeLabel}` : item.workflowId;
     entries.push({
@@ -75,7 +76,7 @@ export function extractT3FlowAttentionEntries(
       kind: "runError",
       runId: runError.runId,
       nodeId: null,
-      title: m(msg("Flow run error")),
+      title: msg("Flow run error"),
       body: `${runError.workflowId}: ${runError.error.message}`,
     });
   }
@@ -98,6 +99,8 @@ export function createT3FlowAttentionTracker() {
   const activeKeys = new Set<string>();
 
   return {
+    /** Whether the latest snapshot still holds the key. */
+    isActive: (key: string): boolean => activeKeys.has(key),
     reset(): ReadonlyArray<string> {
       hasBaseline = false;
       seenKeys.clear();
@@ -191,7 +194,11 @@ export function startT3FlowNotifications(
     closeToasts((entry) => callbacks.isViewingFlowRun(entry.environmentId, entry.runId));
   };
 
-  const presentEntry = (environmentId: EnvironmentId, entry: AttentionSnapshotEntry) => {
+  const presentEntry = (
+    environmentId: EnvironmentId,
+    entry: AttentionSnapshotEntry,
+    m: MessageResolver,
+  ) => {
     const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
     const navigateToFlows = () => {
       void router.navigate({
@@ -221,7 +228,7 @@ export function startT3FlowNotifications(
       const toastId: ToastId = toastManager.add({
         onRemove: () => forgetToast(compositeKey, toastId),
         type: entry.kind === "runError" ? "error" : "warning",
-        title: entry.title,
+        title: m(entry.title),
         description: entry.body,
         data: {
           hideCopyButton: true,
@@ -264,7 +271,7 @@ export function startT3FlowNotifications(
 
     const tag = t3FlowNotificationTag(environmentId, entry.key);
     try {
-      const notification = new Notification(entry.title, {
+      const notification = new Notification(m(entry.title), {
         body: entry.body,
         tag,
         silent: true,
@@ -326,9 +333,14 @@ export function startT3FlowNotifications(
             closeToasts((toast) => toast.compositeKey === compositeKey);
           }
 
-          for (const entry of update.newEntries) {
-            presentEntry(environmentId, entry);
-          }
+          if (update.newEntries.length === 0) return;
+          void getMessages().then((m) => {
+            // Notifications may have been turned off, or the request answered, while loading.
+            if (trackers.get(environmentId) !== attentionTracker) return;
+            for (const entry of update.newEntries) {
+              if (attentionTracker.isActive(entry.key)) presentEntry(environmentId, entry, m);
+            }
+          });
         },
         { immediate: true },
       );

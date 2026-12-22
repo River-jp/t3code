@@ -23,6 +23,10 @@
       "types": "./src/server/GitHubCloneAccount.ts",
       "import": "./src/server/GitHubCloneAccount.ts"
     },
+    "./server/ProjectGitHubAccount.testing": {
+      "types": "./src/server/ProjectGitHubAccount.testing.ts",
+      "import": "./src/server/ProjectGitHubAccount.testing.ts"
+    },
     "./server/ProjectGitHubAccount": {
       "types": "./src/server/ProjectGitHubAccount.ts",
       "import": "./src/server/ProjectGitHubAccount.ts"

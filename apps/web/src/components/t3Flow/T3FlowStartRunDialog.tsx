@@ -6,7 +6,6 @@ import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, PlayIcon } from "lucide-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
 import { useProjects } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { t3FlowEnvironment } from "~/state/t3Flow";
@@ -117,7 +116,7 @@ export function T3FlowStartRunDialog({
       toastManager.add({
         type: "error",
         title: gt`Could not start flow run`,
-        description: thrownErrorMessage(error, m) ?? gt`Failed to start run.`,
+        description: thrownErrorMessage(error, messages) ?? gt`Failed to start run.`,
       });
       return;
     }

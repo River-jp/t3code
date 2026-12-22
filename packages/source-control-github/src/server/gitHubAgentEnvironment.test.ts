@@ -1,0 +1,191 @@
+import { describe, expect, it } from "@effect/vitest";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { ChildProcessSpawner } from "effect/process";
+
+import * as GitHubAgentEnvironment from "./gitHubAgentEnvironment.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
+import { layerFixed } from "./ProjectGitHubAccount.testing.ts";
+
+const forCheckout = (input: {
+  readonly remote: string;
+  readonly hosts: Record<
+    string,
+    { readonly account?: string; readonly owners?: Record<string, string> }
+  >;
+  readonly credential: Omit<GitHubCredentials.GitHubCredential, "host" | "fingerprint">;
+  /** The checkout's own account: a login, none, or one git cannot read. */
+  readonly project?: string | null | "unreadable";
+  /** What `forProjectAccount` yields; absent means the account is not signed in. */
+  readonly projectCredential?: Omit<GitHubCredentials.GitHubCredential, "host" | "fingerprint">;
+}) =>
+  Effect.gen(function* () {
+    const make = yield* GitHubAgentEnvironment.make;
+    const environment = yield* make("/repo");
+    return Object.fromEntries(
+      Object.entries(environment).map(([name, value]) => [name, Redacted.value(value)]),
+    );
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        TestSourceControlHost.layer({
+          settings: applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+            sourceControlHosts: {
+              github: {
+                hosts: Object.fromEntries(
+                  Object.entries(input.hosts).map(([host, choice]) => [
+                    host,
+                    { enabled: true, ...choice },
+                  ]),
+                ),
+              },
+            },
+          }),
+          process: {
+            run: (run) =>
+              Effect.succeed({
+                exitCode: ChildProcessSpawner.ExitCode(0),
+                stdout: run.args[0] === "remote" ? `origin\t${input.remote} (fetch)\n` : "",
+                stderr: "",
+                stdoutTruncated: false,
+                stderrTruncated: false,
+              }),
+          },
+        }),
+        Layer.succeed(
+          GitHubCredentials.GitHubCredentials,
+          GitHubCredentials.GitHubCredentials.of({
+            get: (host) => Effect.succeed({ host, fingerprint: "fp", ...input.credential }),
+            forProjectAccount: (host, account) =>
+              input.projectCredential === undefined
+                ? Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host, account }))
+                : Effect.succeed({ host, fingerprint: "fp", ...input.projectCredential }),
+            saved: () => Effect.succeedNone,
+            fingerprint: () => Effect.succeed("fp"),
+            invalidate: () => Effect.void,
+          }),
+        ),
+        input.project === "unreadable"
+          ? Layer.succeed(
+              ProjectGitHubAccount.ProjectGitHubAccountResolver,
+              ProjectGitHubAccount.ProjectGitHubAccountResolver.of({
+                resolve: (cwd) =>
+                  Effect.fail(
+                    new ProjectGitHubAccount.ProjectGitHubAccountUnreadableError({
+                      cwd,
+                      reason: "git-failed",
+                    }),
+                  ),
+                invalidateAll: Effect.void,
+              }),
+            )
+          : layerFixed(input.project ?? null),
+      ),
+    ),
+    Effect.provideService(HostProcess.Environment, {}),
+  );
+
+describe("GitHubAgentEnvironment", () => {
+  it.effect("hands an agent the login Settings chose for the checkout's repository", () =>
+    Effect.gen(function* () {
+      const work = { token: Redacted.make("work-token"), source: "gh" as const, account: "work" };
+      const owners = { "github.com": { owners: { acme: "work" } } };
+      expect(
+        yield* forCheckout({
+          remote: "https://github.com/acme/web.git",
+          hosts: owners,
+          credential: work,
+        }),
+      ).toEqual({ GH_TOKEN: "work-token" });
+      // Nothing chosen leaves the agent's own gh login alone.
+      expect(
+        yield* forCheckout({
+          remote: "https://github.com/acme/web.git",
+          hosts: {},
+          credential: work,
+        }),
+      ).toEqual({});
+      // A chosen login gh no longer holds fell back to the active one, which gh uses anyway.
+      expect(
+        yield* forCheckout({
+          remote: "https://github.com/acme/web.git",
+          hosts: owners,
+          credential: { ...work, account: "personal" },
+        }),
+      ).toEqual({});
+      // A saved token outranks the choice for T3 Code and is never handed to an agent.
+      expect(
+        yield* forCheckout({
+          remote: "https://github.com/acme/web.git",
+          hosts: owners,
+          credential: { token: Redacted.make("saved"), source: "settings" },
+        }),
+      ).toEqual({});
+      // gh would send GH_TOKEN to any github.com-like host; an Enterprise Server keeps its own.
+      expect(
+        yield* forCheckout({
+          remote: "https://ghe.example.test/acme/web.git",
+          hosts: { "ghe.example.test": { owners: { acme: "work" } } },
+          credential: work,
+        }),
+      ).toEqual({});
+    }),
+  );
+
+  it.effect("hands an agent the checkout's own account ahead of any Settings rule", () =>
+    Effect.gen(function* () {
+      const work = { token: Redacted.make("work-token"), source: "gh" as const, account: "work" };
+      const personal = {
+        token: Redacted.make("personal-token"),
+        source: "gh" as const,
+        account: "personal",
+      };
+      const remote = "https://github.com/acme/web.git";
+      const owners = { "github.com": { owners: { acme: "work" } } };
+      // The rule picks work, the checkout picks personal: the agent acts as the server does.
+      expect(
+        yield* forCheckout({
+          remote,
+          hosts: owners,
+          credential: work,
+          project: "personal",
+          projectCredential: personal,
+        }),
+      ).toEqual({ GH_TOKEN: "personal-token" });
+      // No rule is needed for the checkout account to apply.
+      expect(
+        yield* forCheckout({
+          remote,
+          hosts: {},
+          credential: work,
+          project: "personal",
+          projectCredential: personal,
+        }),
+      ).toEqual({ GH_TOKEN: "personal-token" });
+      // A checkout account that cannot be read never falls back to the rule's token.
+      expect(
+        yield* forCheckout({ remote, hosts: owners, credential: work, project: "unreadable" }),
+      ).toEqual({});
+      // Neither does one whose token cannot be read.
+      expect(
+        yield* forCheckout({ remote, hosts: owners, credential: work, project: "personal" }),
+      ).toEqual({});
+      // The same limit to github.com and GHE.com holds for a checkout account.
+      expect(
+        yield* forCheckout({
+          remote: "https://ghe.example.test/acme/web.git",
+          hosts: {},
+          credential: work,
+          project: "personal",
+          projectCredential: personal,
+        }),
+      ).toEqual({});
+    }),
+  );
+});

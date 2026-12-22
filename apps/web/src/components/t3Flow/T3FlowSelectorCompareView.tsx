@@ -10,7 +10,6 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, AwardIcon, CheckCircle2Icon } from "lucide-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useEnvironmentQuery } from "~/state/query";
 import { t3FlowEnvironment } from "~/state/t3Flow";
@@ -295,7 +294,7 @@ function SelectorCompareContent({
       toastManager.add({
         type: "error",
         title: gt`Could not select winner`,
-        description: thrownErrorMessage(error, m) ?? gt`Failed to resolve selector.`,
+        description: thrownErrorMessage(error, messages) ?? gt`Failed to resolve selector.`,
       });
       return;
     }

@@ -8,7 +8,6 @@ import { AlertCircleIcon, BanIcon, CheckIcon, CopyIcon, RotateCcwIcon } from "lu
 import { useState } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { m } from "~/i18n/messages";
 import { useEnvironmentQuery } from "~/state/query";
 import { t3FlowEnvironment } from "~/state/t3Flow";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -368,7 +367,7 @@ function NodeInspectorContent({
       toastManager.add({
         type: "error",
         title: confirmAction === "cancel" ? gt`Could not cancel node` : gt`Could not reopen node`,
-        description: thrownErrorMessage(error, m) ?? gt`The node request failed.`,
+        description: thrownErrorMessage(error, messages) ?? gt`The node request failed.`,
       });
       return;
     }
