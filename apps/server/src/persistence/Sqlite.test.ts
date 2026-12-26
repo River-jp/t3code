@@ -24,7 +24,7 @@ const makeRecordingSqliteClientLayer = () => {
   return { opened, layer };
 };
 
-it.effect("keeps reader page caches small and the writer's temp store in memory", () =>
+it.effect("bounds reader page caches and keeps the writer's temp store in memory", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -35,7 +35,7 @@ it.effect("keeps reader page caches small and the writer's temp store in memory"
       const readerCache = yield* sql<{ readonly cache_size: number }>`PRAGMA cache_size`.pipe(
         NodeSqliteClient.readOnly,
       );
-      assert.equal(readerCache[0]?.cache_size, -1024);
+      assert.equal(readerCache[0]?.cache_size, -16384);
       // 2 is MEMORY; the writer's own connection keeps SQLite's default cache.
       const writerTempStore = yield* sql<{ readonly temp_store: number }>`PRAGMA temp_store`;
       assert.equal(writerTempStore[0]?.temp_store, 2);

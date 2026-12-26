@@ -193,6 +193,52 @@ fn bridge_replays_the_session_and_sends_a_clean_header_set() {
 }
 
 #[test]
+fn bridge_drops_the_prior_session_when_the_client_re_initializes() {
+    let server = Server::start(|request, mut stream| {
+        let id = serde_json::from_str::<serde_json::Value>(&request.body).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let (session, version) = if id < 3 {
+            ("session-1", "2025-06-18")
+        } else {
+            ("session-2", "2025-03-26")
+        };
+        json_response(
+            &mut stream,
+            &format!("Mcp-Session-Id: {session}\r\n"),
+            &format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{{"protocolVersion":"{version}"}}}}"#),
+        );
+    });
+    let mut child = command("acp-mcp-bridge", &server.endpoint())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    for (id, method) in [
+        (1, "initialize"),
+        (2, "tools/list"),
+        (3, "initialize"),
+        (4, "tools/list"),
+    ] {
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"{method}"}}"#
+        )
+        .unwrap();
+        stdout.read_line(&mut String::new()).unwrap();
+    }
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+    let seen = server.seen();
+    assert_eq!(seen.len(), 4);
+    // MCP rejects an initialize that carries a session id.
+    assert_eq!(seen[2].header("mcp-session-id"), None);
+    assert_eq!(seen[2].header("mcp-protocol-version"), None);
+    assert_eq!(seen[3].header("mcp-session-id"), Some("session-2"));
+    assert_eq!(seen[3].header("mcp-protocol-version"), Some("2025-03-26"));
+}
+
+#[test]
 fn bridge_streams_chunked_sse_events_before_the_response_closes() {
     let (release, wait) = mpsc::channel::<()>();
     let wait = Mutex::new(wait);

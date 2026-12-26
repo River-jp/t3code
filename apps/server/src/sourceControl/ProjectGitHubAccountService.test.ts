@@ -1,10 +1,8 @@
 import { assert, it } from "@effect/vitest";
-import {
-  type OrchestrationProjectShell,
-  type ProjectId,
-  SourceControlProviderKind,
-  VcsProcessSpawnError,
-} from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import { VcsProcessSpawnError } from "@t3tools/contracts/vcs";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import { ProjectGitHubAccountResolver } from "@t3tools/source-control-github/server/ProjectGitHubAccount";
 import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";

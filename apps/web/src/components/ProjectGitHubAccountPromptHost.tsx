@@ -1,10 +1,8 @@
 import { scopedProjectKey } from "@t3tools/client-runtime/environment";
 import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationOperateScope,
-  type ProjectGitHubAccountCandidate,
-  type ScopedProjectRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ProjectGitHubAccountCandidate } from "@t3tools/contracts/sourceControl";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";

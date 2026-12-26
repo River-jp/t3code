@@ -37,6 +37,14 @@ describe("OtelEnvironment", () => {
       resourceAttributes: { team: "core", message: "hello world" },
       warnings: [],
     },
+    {
+      name: "trims whitespace around keys and values without touching encoded spaces",
+      env: {
+        OTEL_RESOURCE_ATTRIBUTES: "team=core, host.name = build-7 ,message=%20kept%20",
+      },
+      resourceAttributes: { team: "core", "host.name": "build-7", message: " kept " },
+      warnings: [],
+    },
   ])("resource attributes: $name", ({ env, resourceAttributes, warnings }) =>
     Effect.gen(function* () {
       const resolved = yield* load(env);
@@ -256,4 +264,21 @@ describe("isRelayTracingEnabled", () => {
       );
     }),
   );
+});
+
+describe("resolveTelemetryStatus", () => {
+  it("stays locked at Off whatever the choice, environment or policy says", () => {
+    for (const input of [
+      { env: {} },
+      { env: {}, configuredTier: "full" as const },
+      { env: { T3CODE_TELEMETRY_TIER: "full" }, configuredTier: "full" as const },
+      { env: { T3CODE_TELEMETRY_ENABLED: "true", DO_NOT_TRACK: "0" } },
+      { env: {}, configuredTier: "full" as const, deniedByPolicy: "Acme" },
+    ]) {
+      const status = OtelEnvironment.resolveTelemetryStatus(input);
+      assert.strictEqual(status.effectiveTier, "off");
+      assert.strictEqual(status.configuredTier, "off");
+      assert.strictEqual(status.lockedBy, "environment");
+    }
+  });
 });

@@ -1,4 +1,6 @@
 // oxlint-disable effecttsgo/global-timers -- Worker idle retirement runs at a worker callback boundary outside any Effect fiber.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem has no statfs, and its layer is not a dependency of this client.
+import * as NodeFSP from "node:fs/promises";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 import * as NodeWorkerThreads from "node:worker_threads";
@@ -10,7 +12,8 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import { identity } from "effect/Function";
+import * as Function from "effect/Function";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -24,9 +27,11 @@ import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Client from "effect/sql/SqlClient";
-import type { Borrower, Connection } from "effect/sql/SqlConnection";
-import { SqlError, classifySqliteError } from "effect/sql/SqlError";
+import type * as SqlConnection from "effect/sql/SqlConnection";
+import * as SqlError from "effect/sql/SqlError";
 import * as Statement from "effect/sql/Statement";
+
+import * as HostProcess from "./HostProcess.ts";
 
 const ATTR_DB_SYSTEM_NAME = "db.system.name";
 
@@ -158,7 +163,7 @@ const classifyError = (cause: unknown, message: string, operation: string) => {
   ) {
     Object.assign(cause, { errno: cause.errcode });
   }
-  return classifySqliteError(cause, { message, operation });
+  return SqlError.classifySqliteError(cause, { message, operation });
 };
 
 // SQLite retains text/blob bindings until rebind or finalization; node:sqlite cannot clear them.
@@ -206,6 +211,10 @@ const NOT_WAL = "ERR_SQLITE_NOT_WAL";
 // Only drain small batches: zero and overflowing counts can vacuum the entire free list.
 const incrementalVacuum = /^\s*PRAGMA\s+incremental_vacuum\s*\(\s*[1-9]\d{0,3}\s*\)/i;
 
+// One thread history page can read more than SQLite's default 2 MiB cache holds.
+// Every pooled reader can fill its own cache, and 64 MiB measured no faster than this.
+const READER_CACHE_KIB = 16 * 1024;
+
 // Inline worker source also runs in bundles and single-executable builds without module files.
 const workerSource = `
 const { parentPort, workerData } = require("node:worker_threads");
@@ -224,8 +233,7 @@ try {
     allowExtension: workerData.allowExtension,
   });
   next.exec("PRAGMA busy_timeout = 5000;");
-  // Up to four readers run at once, each with its own page cache.
-  if (workerData.readOnly) next.exec("PRAGMA cache_size = -1024;");
+  if (workerData.readOnly) next.exec("PRAGMA cache_size = -${READER_CACHE_KIB};");
   // Reads the header, so a file that is not a database fails here rather than on first use.
   const mode = String(next.prepare("PRAGMA journal_mode").get().journal_mode).toLowerCase();
   // Without WAL a reader's shared lock blocks the writer's commits, so refuse.
@@ -438,7 +446,7 @@ const workerFailureMessages = {
 } as const;
 
 const failed = (cause: unknown, message: string, operation: string) =>
-  new SqlError({ reason: classifyError(cause, message, operation) });
+  new SqlError.SqlError({ reason: classifyError(cause, message, operation) });
 
 const failedWith = (
   { message, code, errcode, errstr }: WorkerFailure,
@@ -450,6 +458,27 @@ const failedWith = (
     operation,
   );
 
+const isNoTransactionError = (error: SqlError.SqlError): boolean => {
+  const cause = error.reason.cause;
+  const message =
+    typeof cause === "string"
+      ? cause
+      : Predicate.hasProperty(cause, "message") && typeof cause.message === "string"
+        ? cause.message
+        : "";
+  return /no transaction is active/i.test(message);
+};
+
+// SQLite ends a transaction itself on errors like SQLITE_FULL or SQLITE_IOERR, leaving its ROLLBACK moot.
+// A savepoint rollback still fails then, so an enclosing transaction cannot go on writing outside one.
+const quietRollback = (
+  sql: string,
+  effect: Effect.Effect<ReadonlyArray<any>, SqlError.SqlError>,
+): Effect.Effect<ReadonlyArray<any>, SqlError.SqlError> =>
+  /^\s*ROLLBACK\s*$/i.test(sql)
+    ? Effect.catchIf(effect, isNoTransactionError, () => Effect.succeed([]))
+    : effect;
+
 // Read-transaction cleanup succeeds after worker exit because it can no longer change anything.
 const endsReadTransaction = (sql: string) => /^\s*ROLLBACK\b|^\s*COMMIT\b/i.test(sql);
 
@@ -460,11 +489,94 @@ const READER_RETRY_DELAY = Duration.seconds(1);
 const READER_RETRY_MAX_DELAY = Duration.minutes(1);
 const IDLE_CLOSE_FALLBACK_MS = 5_000;
 
+type WhileWaiting = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+
+const NFS_SUPER_MAGIC = 0x6969;
+const NFS_FLUSH_INTERVAL = Duration.millis(10);
+
+// On Linux NFS, releasing a file lock waits until the process's writes to that file reach the server.
+// A page another connection dirties meanwhile, often in the mmapped -shm, stays until the kernel's 5 s
+// writeback, and the lock with it. Flush the files while a worker request waits.
+const makeNfsFlusher = Effect.fnUntraced(function* (filename: string) {
+  const passThrough: WhileWaiting = (effect) => effect;
+  if ((yield* HostProcess.Platform) !== "linux") return passThrough;
+
+  const requested = yield* Latch.make(false);
+  const files = new Map<string, NodeFSP.FileHandle>();
+  let onNfs = true;
+  let waiting = 0;
+
+  // Closing any descriptor of a file drops all of the process's locks on it, so these stay open
+  // until every connection has closed. Create the flusher before the connections.
+  yield* Effect.addFinalizer(() =>
+    Effect.forEach(
+      files.values(),
+      (file) => Effect.promise(() => file.close().catch(() => undefined)),
+      { discard: true },
+    ),
+  );
+
+  const flush = async (path: string) => {
+    try {
+      let file = files.get(path);
+      if (file === undefined) {
+        file = await NodeFSP.open(path, "r");
+        files.set(path, file);
+      }
+      await file.sync();
+    } catch {
+      // The -wal and -shm files appear with the first WAL access; the next pass retries.
+    }
+  };
+
+  yield* Effect.gen(function* () {
+    yield* requested.await;
+    const type = yield* Effect.promise(() =>
+      NodeFSP.statfs(filename).then(
+        (stats) => stats.type,
+        () => undefined,
+      ),
+    );
+    if (type !== NFS_SUPER_MAGIC) {
+      onNfs = false;
+      return;
+    }
+    while (true) {
+      yield* requested.await;
+      yield* Effect.sleep(NFS_FLUSH_INTERVAL);
+      if (waiting === 0) {
+        requested.closeUnsafe();
+        continue;
+      }
+      for (const suffix of ["-shm", "-wal", ""]) {
+        yield* Effect.uninterruptible(Effect.promise(() => flush(filename + suffix)));
+      }
+    }
+  }).pipe(Effect.forkScoped);
+
+  const whileWaiting: WhileWaiting = (effect) =>
+    onNfs
+      ? Effect.acquireUseRelease(
+          Effect.sync(() => {
+            waiting++;
+            requested.openUnsafe();
+          }),
+          () => effect,
+          () =>
+            Effect.sync(() => {
+              waiting--;
+            }),
+        )
+      : effect;
+  return whileWaiting;
+});
+
 // Bind transactions to one worker; fail after its exit instead of resuming outside the transaction on a replacement.
 const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   readonly filename: string;
   readonly role: "reader" | "writer";
   readonly readOnly: boolean;
+  readonly whileWaiting: WhileWaiting;
   readonly onReply?: () => void;
   /** Stops the worker after it sits unclaimed and idle that long; a later acquire starts another. */
   readonly idleRetirement?: {
@@ -478,7 +590,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   let current:
     | {
         readonly worker: NodeWorkerThreads.Worker;
-        readonly connection: Connection;
+        readonly connection: SqlConnection.Connection;
         readonly started: Promise<WorkerStartup>;
         readonly inFlight: () => number;
       }
@@ -596,7 +708,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     worker.on("exit", (code) => stop(`${label} exited with code ${code}`));
 
     const request = (input: WorkerRequest) =>
-      Effect.withFiber<ReadonlyArray<any>, SqlError>((fiber) => {
+      Effect.withFiber<ReadonlyArray<any>, SqlError.SqlError>((fiber) => {
         // A COMMIT that never reached a writer must fail; only its ROLLBACK is moot.
         const endsTransaction =
           "sql" in input &&
@@ -607,7 +719,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
             : Effect.fail(failedWith({ message: stoppedMessage }, "execute"));
         }
         const safeIntegers = Boolean(Context.get(fiber.context, Client.SafeIntegers));
-        const reply = Effect.callback<ReadonlyArray<any>, SqlError>((resume) => {
+        const reply = Effect.callback<ReadonlyArray<any>, SqlError.SqlError>((resume) => {
           const id = nextRequestId++;
           // A late batch acknowledgment in slot 0 must not clear the cancellation flag in slot 1.
           const received = new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT));
@@ -658,10 +770,12 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
         });
         // A posted write runs to the end, as it did on the event loop; the caller and its lock
         // must not move on while the worker is still applying it. Reads stay cancellable.
-        return options.role === "writer" ? Effect.uninterruptible(reply) : reply;
+        return options.whileWaiting(
+          options.role === "writer" ? Effect.uninterruptible(reply) : reply,
+        );
       });
 
-    const connection = identity<Connection>({
+    const connection = Function.identity<SqlConnection.Connection>({
       execute(sql, params, rowTransform) {
         const effect = request({ sql, params, cached: true, values: false, raw: false });
         return rowTransform ? Effect.map(effect, rowTransform) : effect;
@@ -721,13 +835,16 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
             }
           }
           if (statement === "COMMIT" || statement === "ROLLBACK") pendingSavepoints.length = 0;
-          return request({
-            sql: statement,
-            params: params ?? [],
-            cached: false,
-            values: false,
-            raw: false,
-          });
+          return quietRollback(
+            statement,
+            request({
+              sql: statement,
+              params: params ?? [],
+              cached: false,
+              values: false,
+              raw: false,
+            }),
+          );
         });
         return rowTransform ? Effect.map(effect, rowTransform) : effect;
       },
@@ -762,7 +879,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     void worker.terminate();
   };
 
-  const acquire = Effect.suspend((): Effect.Effect<Connection, SqlError> => {
+  const acquire = Effect.suspend((): Effect.Effect<SqlConnection.Connection, SqlError.SqlError> => {
     if (current === undefined && writerStopped !== undefined) {
       return Effect.fail(failedWith({ message: writerStopped }, "execute"));
     }
@@ -775,7 +892,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     const started = Effect.promise(() => entry.started);
     return Effect.flatMap(
       Effect.withFiber((fiber) => {
-        const restore = Context.get(fiber.context, ReadOnly) ?? identity;
+        const restore = Context.get(fiber.context, ReadOnly) ?? Function.identity;
         // Readers fall back to the writer; the writer has no fallback, so a slow disk only delays it.
         return restore(
           options.role === "reader"
@@ -783,7 +900,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
             : Effect.asSome(started),
         );
       }),
-      (startup): Effect.Effect<Connection, SqlError> => {
+      (startup): Effect.Effect<SqlConnection.Connection, SqlError.SqlError> => {
         const outcome = Option.getOrUndefined(startup);
         if (outcome?.type === "ready") {
           // A late ready event must not hand out a worker retired by another acquire timeout.
@@ -809,7 +926,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   return { acquire, onClaim, onRelease };
 });
 
-const startFailure = (error: SqlError) => {
+const startFailure = (error: SqlError.SqlError) => {
   const cause = error.reason.cause;
   return {
     reason: cause instanceof Error ? cause.message : error.message,
@@ -822,12 +939,14 @@ const startFailure = (error: SqlError) => {
 const makeReader = Effect.fnUntraced(function* (
   filename: string,
   pool: { unavailable: boolean },
+  whileWaiting: WhileWaiting,
   idleRetirement?: { readonly idleTimeoutMs: number; readonly isClaimed: () => boolean },
 ) {
   const { acquire, onClaim, onRelease } = yield* makeWorkerConnection({
     filename,
     role: "reader",
     readOnly: true,
+    whileWaiting,
     ...(idleRetirement === undefined ? {} : { idleRetirement }),
   });
   const scope = yield* Effect.scope;
@@ -856,7 +975,7 @@ const makeReader = Effect.fnUntraced(function* (
       }),
     );
 
-  const acquireReader = Effect.suspend((): Effect.Effect<Connection | undefined> =>
+  const acquireReader = Effect.suspend((): Effect.Effect<SqlConnection.Connection | undefined> =>
     pool.unavailable
       ? Effect.undefined
       : acquire.pipe(
@@ -1022,7 +1141,7 @@ const startCheckpointWorker = Effect.fnUntraced(function* (filename: string) {
 
 const make = Effect.fn("makeWithDatabase")(function* (
   options: SqliteClientConfig,
-): Effect.fn.Return<Client.SqlClient, SqlError, Scope.Scope | Reactivity.Reactivity> {
+): Effect.fn.Return<Client.SqlClient, SqlError.SqlError, Scope.Scope | Reactivity.Reactivity> {
   yield* checkNodeSqliteCompat();
 
   const compiler = Statement.makeCompilerSqlite();
@@ -1037,7 +1156,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
           allowExtension: false,
         }),
       catch: (cause) =>
-        new SqlError({
+        new SqlError.SqlError({
           reason: classifyError(cause, "Failed to open database", "open"),
         }),
     });
@@ -1046,7 +1165,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
       Effect.try({
         try: () => db.close(),
         catch: (cause) =>
-          new SqlError({
+          new SqlError.SqlError({
             reason: classifyError(cause, "Failed to close database", "close"),
           }),
       }).pipe(Effect.orDie),
@@ -1066,7 +1185,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
       Effect.try({
         try: () => db.prepare(sql),
         catch: (cause) =>
-          new SqlError({
+          new SqlError.SqlError({
             reason: classifyError(cause, "Failed to prepare statement", "prepare"),
           }),
       });
@@ -1085,9 +1204,9 @@ const make = Effect.fn("makeWithDatabase")(function* (
       params: ReadonlyArray<unknown>,
       mode: "rows" | "raw" | "values" = "rows",
     ) =>
-      Effect.withFiber<ReadonlyArray<any>, SqlError>((fiber) => {
+      Effect.withFiber<ReadonlyArray<any>, SqlError.SqlError>((fiber) => {
         let arrays = false;
-        let result: Exit.Exit<ReadonlyArray<unknown>, SqlError>;
+        let result: Exit.Exit<ReadonlyArray<unknown>, SqlError.SqlError>;
         try {
           statement.setReadBigInts(Boolean(Context.get(fiber.context, Client.SafeIntegers)));
           if (hasRows(statement)) {
@@ -1106,7 +1225,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
           }
         } catch (cause) {
           result = Exit.fail(
-            new SqlError({
+            new SqlError.SqlError({
               reason: classifyError(cause, "Failed to execute statement", "execute"),
             }),
           );
@@ -1116,7 +1235,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
             statement.setReturnArrays(false);
           } catch (cause) {
             return Exit.die(
-              new SqlError({
+              new SqlError.SqlError({
                 reason: classifyError(
                   cause,
                   "Failed to reset statement result mode",
@@ -1138,7 +1257,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
         runStatement(statement, params, "values"),
       );
 
-    return identity<Connection>({
+    return Function.identity<SqlConnection.Connection>({
       execute(sql, params, rowTransform) {
         return rowTransform ? Effect.map(run(sql, params), rowTransform) : run(sql, params);
       },
@@ -1154,8 +1273,9 @@ const make = Effect.fn("makeWithDatabase")(function* (
         );
       },
       executeUnprepared(sql, params, rowTransform) {
-        const effect = prepare(sql).pipe(
-          Effect.flatMap((statement) => runStatement(statement, params ?? [])),
+        const effect = quietRollback(
+          sql,
+          prepare(sql).pipe(Effect.flatMap((statement) => runStatement(statement, params ?? []))),
         );
         return rowTransform ? Effect.map(effect, rowTransform) : effect;
       },
@@ -1167,12 +1287,17 @@ const make = Effect.fn("makeWithDatabase")(function* (
 
   const semaphore = yield* Semaphore.make(1);
   const writerWorker = options.writerWorker === true && isFileDatabase;
+  const whileWaiting: WhileWaiting =
+    isFileDatabase && options.readonly !== true && (writerWorker || options.readerWorker === true)
+      ? yield* makeNfsFlusher(options.filename)
+      : (effect) => effect;
   let checkpointAfterWrite: (() => void) | undefined;
-  const writerConnection: Effect.Effect<Connection, SqlError> = writerWorker
+  const writerConnection: Effect.Effect<SqlConnection.Connection, SqlError.SqlError> = writerWorker
     ? (yield* makeWorkerConnection({
         filename: options.filename,
         role: "writer",
         readOnly: options.readonly ?? false,
+        whileWaiting,
         onReply: () => checkpointAfterWrite?.(),
       })).acquire
     : Effect.succeed(yield* makeConnection);
@@ -1205,6 +1330,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
             const reader = yield* makeReader(
               options.filename,
               readerPool,
+              whileWaiting,
               index > 0 && readerIdleTimeoutMs !== undefined
                 ? { idleTimeoutMs: readerIdleTimeoutMs, isClaimed: () => slot.claimed }
                 : undefined,
@@ -1219,7 +1345,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
   interface Target {
     readonly name: Acquired["connection"];
     readonly lock: Semaphore.Semaphore;
-    readonly connection: Connection;
+    readonly connection: SqlConnection.Connection;
   }
   const writer = Effect.map(writerConnection, (connection): Target => ({
     name: "writer",
@@ -1233,7 +1359,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
     claimed: (release: Effect.Effect<void>) => Effect.Effect<void>,
     restore: typeof Effect.interruptible,
   ) =>
-    Effect.withFiber((fiber): Effect.Effect<Target, SqlError> => {
+    Effect.withFiber((fiber): Effect.Effect<Target, SqlError.SqlError> => {
       if (readers.length === 0 || readerPool.unavailable || !Context.get(fiber.context, ReadOnly)) {
         return writer;
       }
@@ -1281,7 +1407,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
     lockWaitMs: Number((clock.monotonicTimeNanosUnsafe() - start) / 1000n) / 1000,
   });
 
-  const borrower: Borrower = (use) =>
+  const borrower: SqlConnection.Borrower = (use) =>
     Effect.uninterruptibleMask((restore) => {
       let release: Effect.Effect<void> = Effect.void;
       const claimed = (next: Effect.Effect<void>) =>
@@ -1298,7 +1424,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
     });
   const borrowTarget = <A, E, R>(
     target: Target,
-    use: (connection: Connection) => Effect.Effect<A, E, R>,
+    use: (connection: SqlConnection.Connection) => Effect.Effect<A, E, R>,
     start: bigint,
   ): Effect.Effect<A, E, R> =>
     Effect.withFiber((fiber) => {
@@ -1362,17 +1488,6 @@ const make = Effect.fn("makeWithDatabase")(function* (
     }),
   );
 
-  const isNoTransactionError = (error: SqlError): boolean => {
-    const cause = error.reason.cause;
-    const message =
-      typeof cause === "string"
-        ? cause
-        : Predicate.hasProperty(cause, "message") && typeof cause.message === "string"
-          ? cause.message
-          : "";
-    return /no transaction is active/i.test(message);
-  };
-
   const client = yield* Client.make({
     driver: "node:sqlite",
     acquirer: transactionAcquirer,
@@ -1381,12 +1496,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
     transactionAcquirer,
     // BEGIN IMMEDIATE avoids read-then-write SQLITE_BUSY_SNAPSHOT, which busy_timeout cannot resolve.
     beginTransaction: options.readonly === true ? "BEGIN" : "BEGIN IMMEDIATE",
-    onCommitFailure: (conn) =>
-      Effect.catchIf(
-        conn.executeUnprepared("ROLLBACK", [], undefined),
-        isNoTransactionError,
-        () => Effect.void,
-      ).pipe(Effect.asVoid),
+    onCommitFailure: (conn) => Effect.asVoid(conn.executeUnprepared("ROLLBACK", [], undefined)),
     spanAttributes: [
       ...(options.spanAttributes ? Object.entries(options.spanAttributes) : []),
       [ATTR_DB_SYSTEM_NAME, "sqlite"],
@@ -1418,5 +1528,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
   });
 });
 
-export const layer = (config: SqliteClientConfig): Layer.Layer<Client.SqlClient, SqlError> =>
+export const layer = (
+  config: SqliteClientConfig,
+): Layer.Layer<Client.SqlClient, SqlError.SqlError> =>
   Layer.effect(Client.SqlClient, make(config)).pipe(Layer.provide(Reactivity.layer));

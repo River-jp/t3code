@@ -2,7 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { formatT3FlowDurationMs, formatT3FlowMicroUsd } from "@t3tools/client-runtime/state/t3Flow";
-import type { EditorId, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EditorId } from "@t3tools/contracts/editor";
 import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   AlertCircleIcon,

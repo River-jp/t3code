@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Tracer from "effect/Tracer";
-import type { HttpClient } from "effect/http";
+import type * as HttpClient from "effect/http/HttpClient";
 
 export interface RelayClientTracingConfig {
   readonly tracesUrl: string;
@@ -136,6 +136,17 @@ export function nonInterferingTracer(delegate: Tracer.Tracer): Tracer.Tracer {
   });
 }
 
+/** Whether relay spans may leave now. Upstream's shape, so platform runtimes keep one call shape. */
+export interface RelayTracingConsent {
+  readonly current: () => number | null;
+  readonly update: () => void;
+}
+
+/** Zero-telemetry: consent is never given, whatever the caller allows. */
+export function makeConsent(_isAllowed: () => boolean): RelayTracingConsent {
+  return { current: () => null, update: () => {} };
+}
+
 /**
  * Zero-telemetry: relay client spans are never exported, whatever the config says. The
  * parameters stay so platform runtimes keep one call shape.
@@ -143,7 +154,7 @@ export function nonInterferingTracer(delegate: Tracer.Tracer): Tracer.Tracer {
 export function layer(
   _config: RelayClientTracingConfig | null,
   _resource: RelayClientTracingResource,
-  _options?: { readonly isEnabled?: () => boolean },
+  _options?: { readonly consent?: RelayTracingConsent },
 ): Layer.Layer<never, never, HttpClient.HttpClient> {
   return Layer.succeed(RelayClientTracer, Option.none());
 }

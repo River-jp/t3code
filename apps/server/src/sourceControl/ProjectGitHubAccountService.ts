@@ -1,10 +1,10 @@
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   ProjectGitHubAccountError,
   type ProjectGitHubAccountInput,
   type ProjectGitHubAccountResult,
   type ProjectGitHubAccountSetInput,
-  type ProjectId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
 import { readGitHubAccountCandidates } from "@t3tools/source-control-github/server/GitHubAccountCandidates";
 import { defaultGitHubHost } from "@t3tools/source-control-github/server/GitHubCredentials";
 import {

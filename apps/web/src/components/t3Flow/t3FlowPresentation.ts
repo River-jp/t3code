@@ -1,4 +1,4 @@
-import type { T3FlowDaemonStatus, T3FlowRunDetailResult } from "@t3tools/contracts";
+import type { T3FlowDaemonStatus, T3FlowRunDetailResult } from "@t3tools/contracts/t3Flow";
 import { msg, type Msg } from "gt-react";
 import {
   CheckCircle2Icon,

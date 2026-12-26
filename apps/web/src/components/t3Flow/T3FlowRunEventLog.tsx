@@ -3,7 +3,7 @@ import {
   INITIAL_T3_FLOW_RUN_EVENTS_STATE,
   MAX_T3_FLOW_RUN_EVENT_BUFFER,
 } from "@t3tools/client-runtime/state/t3Flow";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { part, plural, T, useGT, Var } from "gt-react";
 import { AlertCircleIcon } from "lucide-react";

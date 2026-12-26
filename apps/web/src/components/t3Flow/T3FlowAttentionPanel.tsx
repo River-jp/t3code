@@ -1,4 +1,5 @@
-import type { EditorId, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EditorId } from "@t3tools/contracts/editor";
 import { T, useGT, useMessages } from "gt-react";
 import { AlertCircleIcon, CheckCircle2Icon, LayersIcon } from "lucide-react";
 

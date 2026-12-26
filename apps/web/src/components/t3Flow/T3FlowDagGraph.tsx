@@ -1,5 +1,5 @@
 import { computeT3FlowDagLayout, formatT3FlowMicroUsd } from "@t3tools/client-runtime/state/t3Flow";
-import type { T3FlowRunDetailResult } from "@t3tools/contracts";
+import type { T3FlowRunDetailResult } from "@t3tools/contracts/t3Flow";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { LayersIcon } from "lucide-react";
 

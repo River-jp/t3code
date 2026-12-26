@@ -3,41 +3,16 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./shared/definition": {
-      "types": "./src/shared/definition.ts",
-      "import": "./src/shared/definition.ts"
-    },
-    "./server/GitHubAccountCandidates": {
-      "types": "./src/server/GitHubAccountCandidates.ts",
-      "import": "./src/server/GitHubAccountCandidates.ts"
-    },
-    "./server/GitHubCredentials": {
-      "types": "./src/server/GitHubCredentials.ts",
-      "import": "./src/server/GitHubCredentials.ts"
-    },
-    "./server/gitHubAuthStatus": {
-      "types": "./src/server/gitHubAuthStatus.ts",
-      "import": "./src/server/gitHubAuthStatus.ts"
-    },
-    "./server/GitHubCloneAccount": {
-      "types": "./src/server/GitHubCloneAccount.ts",
-      "import": "./src/server/GitHubCloneAccount.ts"
-    },
-    "./server/ProjectGitHubAccount.testing": {
-      "types": "./src/server/ProjectGitHubAccount.testing.ts",
-      "import": "./src/server/ProjectGitHubAccount.testing.ts"
-    },
-    "./server/ProjectGitHubAccount": {
-      "types": "./src/server/ProjectGitHubAccount.ts",
-      "import": "./src/server/ProjectGitHubAccount.ts"
-    },
-    "./server/driver": {
-      "types": "./src/server/driver.ts",
-      "import": "./src/server/driver.ts"
-    }
+    "./shared/definition": "./src/shared/definition.ts",
+    "./server/GitHubAccountCandidates": "./src/server/GitHubAccountCandidates.ts",
+    "./server/GitHubCredentials": "./src/server/GitHubCredentials.ts",
+    "./server/gitHubAuthStatus": "./src/server/gitHubAuthStatus.ts",
+    "./server/GitHubCloneAccount": "./src/server/GitHubCloneAccount.ts",
+    "./server/ProjectGitHubAccount.testing": "./src/server/ProjectGitHubAccount.testing.ts",
+    "./server/ProjectGitHubAccount": "./src/server/ProjectGitHubAccount.ts",
+    "./server/driver": "./src/server/driver.ts"
   },
   "scripts": {
-    "test": "vp test run --config ../../vite.config.ts --dir .",
     "generate": "graphqlgen"
   },
   "dependencies": {

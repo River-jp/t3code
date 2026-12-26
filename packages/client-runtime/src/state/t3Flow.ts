@@ -1,19 +1,21 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import {
-  EnvironmentId,
   isT3FlowGlobalInvalidationEventType,
-  T3FlowError,
   type T3FlowDaemonStatus,
+  T3FlowError,
   type T3FlowGlobalStreamEvent,
   type T3FlowRunDetailResult,
   type T3FlowRunStreamEvent,
   type T3FlowStoredEvent,
-  WS_METHODS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/t3Flow";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { subscribe, subscribeDynamicWithInput } from "../rpc/client.ts";

@@ -1,8 +1,8 @@
 import {
+  type SourceControlGitHubAccountChoice,
   SourceControlProviderKind,
   SourceControlRepositoryError,
-  type SourceControlGitHubAccountChoice,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type { SourceControlCloneAccountAccess } from "@t3tools/source-control-core/server/driver";
 import { normalizeHost } from "@t3tools/source-control-core/server/pullRequestUtils";

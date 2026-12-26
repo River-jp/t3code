@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeURL from "node:url";
 
-import type { T3FlowDaemonUnavailableReason } from "@t3tools/contracts";
+import type { T3FlowDaemonUnavailableReason } from "@t3tools/contracts/t3Flow";
 import { applyChildCliZeroTelemetryEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";

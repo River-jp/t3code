@@ -30,11 +30,25 @@ it.effect("record, recordOwners and flush complete without any provided dependen
     // attempt to use one would fail this effect instead of completing.
     const results = [
       yield* analytics.record("test.event", { index: 1 }),
-      yield* analytics.record("test.event", undefined, { anonymous: true }),
+      yield* analytics.record("test.event", undefined),
+      yield* analytics.recordError({ runtime: "server", source: "test", errorTag: "Error" }),
       yield* analytics.recordOwners([{ source: "connect", ownerId: "a".repeat(64) }], "server"),
       yield* analytics.recordOwners([{ source: "device", ownerId: "b".repeat(64) }], "client"),
       yield* analytics.flush,
     ];
-    assert.deepStrictEqual(results, [false, false, undefined, undefined, undefined]);
+    assert.deepStrictEqual(results, [false, false, false, undefined, undefined, undefined]);
+  }).pipe(Effect.provide(telemetryEnabledLayer)),
+);
+
+it.effect("stays locked at Off and refuses a raise", () =>
+  Effect.gen(function* () {
+    const analytics = yield* AnalyticsService.AnalyticsService;
+    const status = yield* analytics.status;
+    assert.strictEqual(status.effectiveTier, "off");
+    assert.strictEqual(status.lockedBy, "environment");
+
+    const refused = yield* analytics.setTier({ tier: "full", raise: true }).pipe(Effect.flip);
+    assert.strictEqual(refused._tag, "TelemetryLockedError");
+    assert.strictEqual((yield* analytics.status).effectiveTier, "off");
   }).pipe(Effect.provide(telemetryEnabledLayer)),
 );

@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createT3FlowEnvironmentAtoms } from "@t3tools/client-runtime/state/t3Flow";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationReadScope, type EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";

@@ -1,12 +1,13 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import {
+  type HostAccountChoice,
   hostAccountsFor,
   readSourceControlHostSettings,
 } from "@t3tools/source-control-core/shared/definition";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
+import * as Redacted from "effect/Redacted";
 
 import * as GitHubClient from "../shared/definition.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
@@ -17,6 +18,9 @@ import {
 import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
 
 const NONE: Readonly<Record<string, Redacted.Redacted<string>>> = {};
+
+const choosesLogin = ({ account, owners = {}, repositories = {} }: HostAccountChoice) =>
+  account !== undefined || Object.keys(owners).length > 0 || Object.keys(repositories).length > 0;
 
 /**
  * `GH_TOKEN` so an agent's `gh` acts as the account T3 Code uses in `cwd`: the checkout's own
@@ -50,41 +54,58 @@ export const make = Effect.gen(function* () {
     const override = environment.GH_REPO?.trim();
     const fromEnvironment = override ? parseGitHubRepositorySelector(override, defaultHost) : null;
     if (fromEnvironment !== null) return fromEnvironment;
-    const [remotes, resolved] = yield* Effect.all([
-      gitRead(cwd, ["remote", "-v"]),
-      gitRead(cwd, ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"]),
-    ]);
+    const [remotes, resolved] = yield* Effect.all(
+      [
+        gitRead(cwd, ["remote", "-v"]),
+        gitRead(cwd, ["config", "--get-regexp", "^remote\\..*\\.gh-resolved$"]),
+      ],
+      { concurrency: 2 },
+    );
     return resolveGitHubRepository({ remotes, resolved, hostHint: undefined, defaultHost }).locator;
   });
 
   return Effect.fn("GitHubAgentEnvironment.forCheckout")(function* (cwd: string) {
-    const locator = yield* repositoryOf(cwd);
-    if (locator === null || !GitHubCredentials.isGitHubDotCom(locator.host)) return NONE;
+    const settings = yield* sourceControlHost.settings.get.pipe(Effect.option);
+    if (Option.isNone(settings)) return NONE;
+    const { hosts } = readSourceControlHostSettings(
+      GitHubClient.settings,
+      settings.value.sourceControlHosts[GitHubClient.definition.kind],
+    );
+    // Resolved first: the checkout's own account applies without any choice in Settings.
     const projectAccount = yield* projectAccounts.resolve(cwd).pipe(Effect.option);
     if (Option.isNone(projectAccount)) return NONE;
+    // Runs on every turn start: don't look up remotes unless a chosen login could apply.
+    const mayApply = Object.entries(hosts).some(
+      ([host, choice]) => GitHubCredentials.isGitHubDotCom(host) && choosesLogin(choice),
+    );
+    if (projectAccount.value === null && !mayApply) return NONE;
+    const locator = yield* repositoryOf(cwd);
+    if (locator === null || !GitHubCredentials.isGitHubDotCom(locator.host)) return NONE;
     if (projectAccount.value !== null) {
       const credential = yield* credentials
         .forProjectAccount(locator.host, projectAccount.value)
         .pipe(Effect.option);
-      return Option.isSome(credential) ? { GH_TOKEN: credential.value.token } : NONE;
+      return Option.isSome(credential)
+        ? {
+            GH_TOKEN: Redacted.make(Redacted.value(credential.value.token), {
+              label: `${locator.host}/${projectAccount.value}`,
+            }),
+          }
+        : NONE;
     }
     const repository = `${locator.owner}/${locator.name}`;
-    const settings = yield* sourceControlHost.settings.get.pipe(Effect.option);
-    if (Option.isNone(settings)) return NONE;
-    const chosen = hostAccountsFor(
-      readSourceControlHostSettings(
-        GitHubClient.settings,
-        settings.value.sourceControlHosts[GitHubClient.definition.kind],
-      ).hosts[locator.host],
-      repository,
-    );
+    const chosen = hostAccountsFor(hosts[locator.host], repository);
     if (chosen.length === 0) return NONE;
     const credential = yield* credentials.get(locator.host, repository).pipe(Effect.option);
     return Option.isSome(credential) &&
       credential.value.source === "gh" &&
       credential.value.account !== undefined &&
       chosen.includes(credential.value.account)
-      ? { GH_TOKEN: credential.value.token }
+      ? {
+          GH_TOKEN: Redacted.make(Redacted.value(credential.value.token), {
+            label: `${locator.host}/${credential.value.account}`,
+          }),
+        }
       : NONE;
   });
 });

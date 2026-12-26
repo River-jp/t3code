@@ -5,7 +5,9 @@ import {
   isT3FlowStaleApprovalError,
   requiresT3FlowApprovalConfirmation,
 } from "@t3tools/client-runtime/state/t3Flow";
-import type { EditorId, EnvironmentId, T3FlowRunDetailResult } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EditorId } from "@t3tools/contracts/editor";
+import type { T3FlowRunDetailResult } from "@t3tools/contracts/t3Flow";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, CopyIcon, ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";

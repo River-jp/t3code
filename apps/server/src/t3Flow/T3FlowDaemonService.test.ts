@@ -10,7 +10,7 @@ import type {
   T3FlowDaemonStatus,
   T3FlowGlobalStreamEvent,
   T3FlowRunStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/t3Flow";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";

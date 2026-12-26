@@ -1,9 +1,9 @@
 import {
-  T3FlowError,
   type T3FlowDaemonStatus,
+  T3FlowError,
   type T3FlowRunDetailResult,
   type T3FlowStoredEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/t3Flow";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

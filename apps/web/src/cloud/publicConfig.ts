@@ -2,6 +2,8 @@ import {
   clerkFrontendApiHostnameFromPublishableKey,
   relayClerkTokenOptions,
 } from "@t3tools/shared/relayAuth";
+import type { TelemetryTier } from "@t3tools/contracts/settings";
+import { makeConsent } from "@t3tools/shared/relayTracing";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Schema from "effect/Schema";
 
@@ -58,7 +60,17 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
   };
 }
 
+// Zero-telemetry: this device is always at Off, whatever its settings, server or desktop shell say.
+// The setters stay so the settings store and the connection modules keep upstream's call shape.
+export const relayTracingConsent = makeConsent(() => false);
+
 export function setServerRelayTelemetry(_allowed: boolean | null): void {}
+
+export function setClientTelemetryTier(_tier: TelemetryTier | null): void {}
+
+export const getClientTelemetryTier = (): TelemetryTier | null => "off";
+
+export function setClientLabsReader(_read: () => ReadonlyArray<string>): void {}
 
 export function relayTelemetryEnabled(): boolean | null {
   return false;

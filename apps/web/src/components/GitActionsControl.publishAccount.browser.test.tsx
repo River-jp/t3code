@@ -1,10 +1,9 @@
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
-  ProjectId,
+  type ProjectGitHubAccountResult,
   SourceControlProviderKind,
   SourceControlRepositoryError,
-  type ProjectGitHubAccountResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { useSyncExternalStore } from "react";
@@ -98,6 +97,7 @@ vi.mock(import("../state/sourceControlActions"), async (importOriginal) => ({
 }));
 
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
+import "~/index.css";
 import { render } from "../../test/render";
 import { PublishRepositoryDialog } from "./GitActionsControl";
 

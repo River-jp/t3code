@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatT3FlowDurationMs, formatT3FlowMicroUsd } from "@t3tools/client-runtime/state/t3Flow";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, PlusIcon, WorkflowIcon } from "lucide-react";

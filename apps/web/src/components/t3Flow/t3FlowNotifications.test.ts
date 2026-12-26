@@ -1,5 +1,6 @@
-import { EnvironmentId, type T3FlowAttentionResult } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { T3FlowAttentionResult } from "@t3tools/contracts/t3Flow";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

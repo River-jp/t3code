@@ -1,6 +1,8 @@
-import type { EnvironmentId, T3FlowAttentionResult } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { T3FlowAttentionResult } from "@t3tools/contracts/t3Flow";
 import type { AnyRouter } from "@tanstack/react-router";
-import type { AsyncResult, AtomRegistry } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { getMessages, msg } from "gt-react";
 import { CircleAlertIcon, ShieldQuestionIcon } from "lucide-react";
 import { createElement } from "react";

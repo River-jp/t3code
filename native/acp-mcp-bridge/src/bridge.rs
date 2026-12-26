@@ -94,12 +94,20 @@ impl Drop for CompleteOnDrop {
     }
 }
 
+/// `generation` counts `initialize` requests, so a late answer to a request from before the latest
+/// one cannot bring back the session it replaced.
+#[derive(Default)]
+struct Session {
+    generation: u64,
+    id: Option<String>,
+    protocol_version: Option<String>,
+}
+
 struct Shared {
     endpoint: Result<Endpoint>,
     authorization: String,
     tool_exposure: Option<String>,
-    session_id: Mutex<Option<String>>,
-    protocol_version: Mutex<Option<String>>,
+    session: Mutex<Session>,
     output: Mutex<Box<dyn Write + Send>>,
     stopped: AtomicBool,
     barrier: SessionBarrier,
@@ -131,14 +139,24 @@ impl Shared {
         }));
     }
 
-    fn handle_server_payload(&self, payload: Value) -> Result<()> {
+    /// Runs `update` unless a newer `initialize` has replaced the session of `generation`.
+    fn update_session(&self, generation: u64, update: impl FnOnce(&mut Session)) {
+        let mut session = lock(&self.session);
+        if session.generation == generation {
+            update(&mut session);
+        }
+    }
+
+    fn handle_server_payload(&self, payload: Value, generation: u64) -> Result<()> {
         let entries = match payload {
             Value::Array(entries) => entries,
             single => vec![single],
         };
         for entry in entries {
             if let Some(version) = protocol_version_of(&entry) {
-                *lock(&self.protocol_version) = Some(version);
+                self.update_session(generation, |session| {
+                    session.protocol_version = Some(version);
+                });
             }
             self.write_message(&entry);
             if self.stopped.load(Ordering::SeqCst) {
@@ -154,10 +172,23 @@ enum Forwarded {
     Rejected(u16),
 }
 
-fn forward(shared: &Shared, line: &str) -> Result<Forwarded> {
+fn forward(shared: &Shared, line: &str, initializes: bool) -> Result<Forwarded> {
     let endpoint = shared.endpoint.as_ref().map_err(Clone::clone)?;
-    let session_id = lock(&shared.session_id).clone();
-    let protocol_version = lock(&shared.protocol_version).clone();
+    let (generation, session_id, protocol_version) = {
+        let mut session = lock(&shared.session);
+        // Re-initializing starts a new session; MCP rejects initialize carrying a prior session id.
+        if initializes {
+            *session = Session {
+                generation: session.generation + 1,
+                ..Session::default()
+            };
+        }
+        (
+            session.generation,
+            session.id.clone(),
+            session.protocol_version.clone(),
+        )
+    };
     let mut headers: Vec<(&str, &str)> = vec![
         ("Content-Type", "application/json"),
         ("Accept", ACCEPT),
@@ -173,16 +204,16 @@ fn forward(shared: &Shared, line: &str) -> Result<Forwarded> {
         headers.push(("Mcp-Protocol-Version", version));
     }
     let mut response = http::send(endpoint, "POST", &headers, Some(line.as_bytes()))?;
-    if let Some(session) = response.header("mcp-session-id") {
-        if http::validate_header_value("Mcp-Session-Id", &session).is_ok() {
-            *lock(&shared.session_id) = Some(session);
+    if let Some(session_id) = response.header("mcp-session-id") {
+        if http::validate_header_value("Mcp-Session-Id", &session_id).is_ok() {
+            shared.update_session(generation, |session| session.id = Some(session_id));
         }
     }
     if !response.is_success() {
         return Ok(Forwarded::Rejected(response.status));
     }
     for_each_payload(&mut response, &mut |payload| {
-        shared.handle_server_payload(payload)
+        shared.handle_server_payload(payload, generation)
     })?;
     Ok(Forwarded::Delivered)
 }
@@ -196,8 +227,8 @@ fn panic_message(panic: &(dyn Any + Send)) -> String {
 }
 
 /// Forwards one line and answers a failed request (one with an `id`) with a JSON-RPC error.
-fn forward_and_report(shared: &Shared, line: &str, id: Option<&Value>) {
-    let failure = match catch_unwind(AssertUnwindSafe(|| forward(shared, line))) {
+fn forward_and_report(shared: &Shared, line: &str, id: Option<&Value>, initializes: bool) {
+    let failure = match catch_unwind(AssertUnwindSafe(|| forward(shared, line, initializes))) {
         Ok(Ok(Forwarded::Delivered)) => return,
         Ok(Ok(Forwarded::Rejected(status))) => {
             format!("T3 Code MCP endpoint responded with HTTP {status}.")
@@ -264,12 +295,13 @@ fn dispatch(shared: &Arc<Shared>, workers: &mut Workers, bytes: Vec<u8>) {
     let is_response =
         id.is_some() && (object.contains_key("result") || object.contains_key("error"));
     let method = object.get("method").and_then(Value::as_str);
-    let is_handshake = matches!(method, Some("initialize" | "notifications/initialized"));
+    let initializes = method == Some("initialize");
+    let is_handshake = initializes || method == Some("notifications/initialized");
 
     let worker_shared = Arc::clone(shared);
     if is_response {
         workers.spawn(shared, id, move |id| {
-            forward_and_report(&worker_shared, &line, id.as_ref());
+            forward_and_report(&worker_shared, &line, id.as_ref(), false);
         });
     } else if is_handshake {
         let generation = shared.barrier.issue();
@@ -280,13 +312,13 @@ fn dispatch(shared: &Arc<Shared>, workers: &mut Workers, bytes: Vec<u8>) {
         workers.spawn(shared, id, move |id| {
             let _complete = complete;
             worker_shared.barrier.wait_for(generation - 1);
-            forward_and_report(&worker_shared, &line, id.as_ref());
+            forward_and_report(&worker_shared, &line, id.as_ref(), initializes);
         });
     } else {
         let wait_for = shared.barrier.current();
         workers.spawn(shared, id, move |id| {
             worker_shared.barrier.wait_for(wait_for);
-            forward_and_report(&worker_shared, &line, id.as_ref());
+            forward_and_report(&worker_shared, &line, id.as_ref(), false);
         });
     }
 }
@@ -302,8 +334,7 @@ pub fn run(
         endpoint: http::parse_endpoint(endpoint),
         authorization,
         tool_exposure,
-        session_id: Mutex::new(None),
-        protocol_version: Mutex::new(None),
+        session: Mutex::new(Session::default()),
         output: Mutex::new(output),
         stopped: AtomicBool::new(false),
         barrier: SessionBarrier::new(),

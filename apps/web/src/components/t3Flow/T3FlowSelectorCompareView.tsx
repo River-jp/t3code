@@ -5,7 +5,8 @@ import {
   formatT3FlowMicroUsd,
   isT3FlowStaleApprovalError,
 } from "@t3tools/client-runtime/state/t3Flow";
-import type { EnvironmentId, T3FlowSelectorCompareResult } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { T3FlowSelectorCompareResult } from "@t3tools/contracts/t3Flow";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { AlertCircleIcon, AwardIcon, CheckCircle2Icon } from "lucide-react";
 import { useState } from "react";
