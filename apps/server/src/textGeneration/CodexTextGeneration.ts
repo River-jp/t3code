@@ -5,14 +5,13 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import {
-  type CodexSettings,
-  DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
-  type ServerProvider,
-  TextGenerationError,
-} from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { DEFAULT_TEXT_GENERATION_REASONING_EFFORT } from "@t3tools/contracts/model";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { CodexSettings } from "@t3tools/contracts/settings";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 
@@ -20,6 +19,7 @@ import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
+  CODEX_ZERO_TELEMETRY_ARGS,
   codexExecLaunchArgs,
   codexMcpListLaunchArgs,
   resolveCodexLaunchArgs,
@@ -100,7 +100,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
   }),
   resolveRuntime?: Effect.Effect<
     import("../provider/CodexManagedRuntime.ts").CodexEffectiveRuntime,
-    import("@t3tools/contracts").ProviderSetupError,
+    import("@t3tools/contracts/providerSetup").ProviderSetupError,
     Scope.Scope
   >,
 ) {
@@ -227,7 +227,14 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     const listed = yield* Effect.gen(function* () {
       const spawnCommand = yield* resolveSpawnCommand(
         input.binary,
-        [...input.launchArgs, ...CODEX_NO_PLUGIN_ARGS, "mcp", "list", "--json"],
+        [
+          ...input.launchArgs,
+          ...CODEX_NO_PLUGIN_ARGS,
+          ...CODEX_ZERO_TELEMETRY_ARGS,
+          "mcp",
+          "list",
+          "--json",
+        ],
         { env: input.env },
       );
       const child = yield* commandSpawner.spawn(
@@ -385,6 +392,8 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           "features.hooks=false",
           ...(disableDaybreak ? ["--config", "daybreak=false"] : []),
           ...(serviceTier ? ["--config", `service_tier="${serviceTier}"`] : []),
+          // After launch args, so they cannot turn Codex analytics or OTEL export back on.
+          ...CODEX_ZERO_TELEMETRY_ARGS,
           "--output-schema",
           schemaPath,
           "--output-last-message",

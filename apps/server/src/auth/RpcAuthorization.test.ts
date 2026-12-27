@@ -1,3 +1,4 @@
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import {
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
@@ -5,33 +6,35 @@ import {
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProjectId,
-  IssueTrackerKind,
-  SecretProviderId,
-  ThreadId,
-  TurnItemId,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
+  mcpClientScopes,
+} from "@t3tools/contracts/auth";
+import {
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+  TurnItemId,
   CommandId,
   MessageId,
-  ORCHESTRATION_V2_WS_METHODS,
   RunId,
-  WS_METHODS,
-  WsRpcGroup,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as RpcTest from "effect/rpc/RpcTest";
 
+import { projectCommandsForScopes } from "../ws.ts";
 import {
   RPC_REQUIRED_SCOPES,
   requiredScopeForRpcMethod,
@@ -86,6 +89,66 @@ describe("RPC authorization scopes", () => {
 
   it("still lets readers load settings the way installed Swift clients ask", () => {
     expect(requiredScopeForRpcMethod("server.getSettings")).toBe(AuthOrchestrationReadScope);
+  });
+
+  it("guards t3Flow mutations behind operate scope while allowing reads", () => {
+    for (const method of [
+      WS_METHODS.t3FlowStatus,
+      WS_METHODS.t3FlowListWorkflows,
+      WS_METHODS.t3FlowListRuns,
+      WS_METHODS.t3FlowGetRun,
+      WS_METHODS.t3FlowGetNode,
+      WS_METHODS.t3FlowGetNodeDiff,
+      WS_METHODS.t3FlowGetSelectorCompare,
+      WS_METHODS.t3FlowGetArtifact,
+      WS_METHODS.t3FlowGetAttention,
+      WS_METHODS.t3FlowListCooldowns,
+      WS_METHODS.t3FlowSubscribeEvents,
+      WS_METHODS.t3FlowSubscribeRunEvents,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationReadScope);
+    }
+    for (const method of [
+      WS_METHODS.t3FlowStartRun,
+      WS_METHODS.t3FlowResumeRun,
+      WS_METHODS.t3FlowPauseRun,
+      WS_METHODS.t3FlowUnpauseRun,
+      WS_METHODS.t3FlowCancelRun,
+      WS_METHODS.t3FlowCancelNode,
+      WS_METHODS.t3FlowReopenNode,
+      WS_METHODS.t3FlowResolveApproval,
+      WS_METHODS.t3FlowClearCooldowns,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
+
+  it("permits project layout commands only for sessions that may operate threads or terminals", () => {
+    expect(projectCommandsForScopes([AuthSourceControlWriteScope])).toBe("request-not-permitted");
+    expect(
+      projectCommandsForScopes([AuthSourceControlWriteScope, AuthOrchestrationOperateScope]),
+    ).toBe("permitted");
+    expect(projectCommandsForScopes([AuthSourceControlWriteScope, AuthTerminalOperateScope])).toBe(
+      "permitted",
+    );
+  });
+
+  it("requires terminal operate scope to approve layout commands, excluding broad agent sessions", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.workspaceApproveLayoutCommands)).toBe(
+      AuthTerminalOperateScope,
+    );
+    expect(mcpClientScopes("full-access")).not.toContain(AuthTerminalOperateScope);
+  });
+
+  it("lets readers inspect workflow runs while keeping steering behind operate scope", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.workflowsGet)).toBe(AuthOrchestrationReadScope);
+    for (const method of [
+      WS_METHODS.workflowsAnswer,
+      WS_METHODS.workflowsResume,
+      WS_METHODS.workflowsCancel,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
   });
 });
 
@@ -498,6 +561,11 @@ describe("settings mutation authorization", () => {
         );
         expect(
           yield* client[WS_METHODS.serverUpdateSettings]({
+            patch: { autoUpdateProviders: true },
+          }).pipe(Effect.flip),
+        ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+        expect(
+          yield* client[WS_METHODS.serverUpdateSettings]({
             patch: {},
             providerInstanceMutation,
           }).pipe(Effect.flip),
@@ -506,6 +574,20 @@ describe("settings mutation authorization", () => {
           yield* client[WS_METHODS.serverUpdateSettings]({
             patch: {
               removeProjectMcpServer: { projectId: ProjectId.make("project"), name: "docs" },
+            },
+          }).pipe(Effect.flip),
+        ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+        expect(
+          yield* client[WS_METHODS.serverUpdateSettings]({
+            patch: {
+              setProjectMcpServer: {
+                projectId: ProjectId.make("project"),
+                name: "docs",
+                server: {
+                  enabled: true,
+                  transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
+                },
+              },
             },
           }).pipe(Effect.flip),
         ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
@@ -711,6 +793,131 @@ it.effect("answering a secret request with a reference needs provider management
         Effect.flip,
       ),
     ).toMatchObject({ requiredPermission: AuthOrchestrationOperateScope });
+  }),
+);
+
+it.effect("choosing a GitHub account for a lookup or clone needs the operate scope", () =>
+  Effect.gen(function* () {
+    const methods = [
+      WS_METHODS.sourceControlLookupRepository,
+      WS_METHODS.sourceControlCloneRepository,
+      WS_METHODS.projectCloneStart,
+    ] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof methods)[number]> =>
+          !methods.some((method) => method === tag),
+      ),
+    );
+    const handled: string[] = [];
+    const repository = {
+      provider: SourceControlProviderKind.make("github"),
+      nameWithOwner: "o/r",
+      url: "https://github.com/o/r",
+      sshUrl: "git@github.com:o/r.git",
+    };
+    const cloned = { cwd: "/w/r", remoteUrl: "https://github.com/o/r", repository };
+    const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.sourceControlLookupRepository, () =>
+        Effect.sync(() => void handled.push("lookup")).pipe(Effect.as(repository)),
+      ),
+      group.toLayerHandler(WS_METHODS.sourceControlCloneRepository, () =>
+        Effect.sync(() => void handled.push("clone")).pipe(Effect.as(cloned)),
+      ),
+      group.toLayerHandler(WS_METHODS.projectCloneStart, (input) =>
+        Effect.sync(() => void handled.push("start")).pipe(
+          Effect.as({ projectId: input.projectId, ...cloned }),
+        ),
+      ),
+    );
+    const clientWith = (...scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+      );
+    const githubAccount = { host: "github.com", login: "octocat" };
+    const lookup = { provider: SourceControlProviderKind.make("github"), repository: "o/r" };
+    const clone = { remoteUrl: "https://github.com/o/r.git", destinationPath: "/w/r" };
+    const start = {
+      ...clone,
+      projectId: ProjectId.make("project"),
+      title: "r",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+
+    const reader = yield* clientWith(AuthOrchestrationReadScope, AuthSourceControlWriteScope);
+    yield* reader[WS_METHODS.sourceControlLookupRepository](lookup);
+    yield* reader[WS_METHODS.sourceControlCloneRepository](clone);
+    yield* reader[WS_METHODS.projectCloneStart](start);
+    expect(handled).toEqual(["lookup", "clone", "start"]);
+
+    const needsOperate = { requiredPermission: AuthOrchestrationOperateScope };
+    expect(
+      yield* reader[WS_METHODS.sourceControlLookupRepository]({ ...lookup, githubAccount }).pipe(
+        Effect.flip,
+      ),
+    ).toMatchObject(needsOperate);
+    expect(
+      yield* reader[WS_METHODS.sourceControlCloneRepository]({ ...clone, githubAccount }).pipe(
+        Effect.flip,
+      ),
+    ).toMatchObject(needsOperate);
+    expect(
+      yield* reader[WS_METHODS.projectCloneStart]({ ...start, githubAccount }).pipe(Effect.flip),
+    ).toMatchObject(needsOperate);
+    expect(handled).toHaveLength(3);
+
+    const operator = yield* clientWith(
+      AuthOrchestrationReadScope,
+      AuthOrchestrationOperateScope,
+      AuthSourceControlWriteScope,
+    );
+    yield* operator[WS_METHODS.sourceControlLookupRepository]({ ...lookup, githubAccount });
+    yield* operator[WS_METHODS.sourceControlCloneRepository]({ ...clone, githubAccount });
+    yield* operator[WS_METHODS.projectCloneStart]({ ...start, githubAccount });
+    expect(handled).toHaveLength(6);
+  }),
+);
+
+it.effect("storing a pasted secret from a reference needs provider management", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (
+          tag,
+        ): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.secretsStorePasted> =>
+          tag !== WS_METHODS.secretsStorePasted,
+      ),
+    );
+    const handled: string[] = [];
+    const handler = group.toLayerHandler(WS_METHODS.secretsStorePasted, (input) =>
+      Effect.sync(() => {
+        handled.push("reference" in input ? "reference" : "value");
+        return { file: "/secrets/files/0" };
+      }),
+    );
+    const clientWith = (...scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handler, RpcAuthorization.layer(scopes))),
+      );
+    const threadId = ThreadId.make("thread");
+    const reference = {
+      threadId,
+      reference: {
+        provider: SecretProviderId.make("personal"),
+        reference: "op://Private/OpenAI/credential",
+      },
+    };
+
+    const operate = yield* clientWith(AuthOrchestrationOperateScope);
+    expect(
+      yield* operate[WS_METHODS.secretsStorePasted](reference).pipe(Effect.flip),
+    ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+    yield* operate[WS_METHODS.secretsStorePasted]({ threadId, value: "typed-value" });
+    expect(handled).toEqual(["value"]);
+
+    const manage = yield* clientWith(AuthOrchestrationOperateScope, AuthProvidersManageScope);
+    yield* manage[WS_METHODS.secretsStorePasted](reference);
+    expect(handled).toEqual(["value", "reference"]);
   }),
 );
 

@@ -4,10 +4,14 @@ import * as Layer from "effect/Layer";
 
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { IssueTemplateList } from "@t3tools/contracts";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import { IssueTemplateList } from "@t3tools/contracts/issue";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
+import { layerFixed as projectAccountFixed } from "./ProjectGitHubAccount.testing.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
+import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubQuota from "./GitHubQuota.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
@@ -52,8 +56,8 @@ const DETAIL_RESPONSE = JSON.stringify({
                 {
                   content: "THUMBS_UP",
                   viewerHasReacted: true,
-                  reactors: {
-                    totalCount: 2,
+                  reactors: { totalCount: 2 },
+                  named: {
                     nodes: [
                       { __typename: "User", login: "julius" },
                       { __typename: "User", login: "theo" },
@@ -63,7 +67,8 @@ const DETAIL_RESPONSE = JSON.stringify({
                 {
                   content: "EYES",
                   viewerHasReacted: false,
-                  reactors: { totalCount: 0, nodes: [] },
+                  reactors: { totalCount: 0 },
+                  named: { nodes: [] },
                 },
               ],
             },
@@ -133,13 +138,6 @@ const DETAIL_RESPONSE = JSON.stringify({
   },
 });
 
-/** A repository GitHub has not given issue statuses yet. */
-const NO_STATUSES = {
-  data: {
-    repository: { planningStatuses: null, issue: { viewerCanSetStatus: true, status: null } },
-  },
-};
-
 const decodeVariables = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
@@ -151,6 +149,7 @@ const decodeVariables = Schema.decodeUnknownSync(
 
 function transport(httpClient: HttpClient.HttpClient) {
   return GitHubRest.layer.pipe(
+    Layer.provideMerge(projectAccountFixed()),
     Layer.provideMerge(
       Layer.mergeAll(
         GitHubQuota.layer,
@@ -183,12 +182,10 @@ function tracker(onRequest: (variables: unknown) => void, templateRepository?: u
         HttpClient.make((request) => {
           if (request.body._tag !== "Uint8Array")
             return Effect.die("Expected a GraphQL JSON request.");
-          const { query, variables } = decodeVariables(new TextDecoder().decode(request.body.body));
-          const statusRead = query.includes("query IssueStatuses");
-          if (!statusRead) onRequest(variables);
-          const body = statusRead
-            ? JSON.stringify(NO_STATUSES)
-            : templateRepository !== undefined
+          const { variables } = decodeVariables(new TextDecoder().decode(request.body.body));
+          onRequest(variables);
+          const body =
+            templateRepository !== undefined
               ? JSON.stringify({ data: { repository: templateRepository } })
               : "labelsCursor" in variables
                 ? JSON.stringify({
@@ -278,14 +275,17 @@ describe("GitHubIssueTracker", () => {
           const { query, variables } = decodeVariables(text);
           expect(request.method).toBe("POST");
           const operation = query.match(/(?:query|mutation)\s+(\w+)/)?.[1];
-          if (operation === "IssueStatuses") {
-            response = NO_STATUSES;
-          } else if (operation === "IssueNodeId" || operation === "IssueCommentScope") {
+          if (
+            operation === "IssueNodeId" ||
+            operation === "IssueStatuses" ||
+            operation === "IssueCommentScope"
+          ) {
             expect(variables).toMatchObject({ owner: "acme", name: "web" });
             const missing = variables["number"] !== 42;
             response = {
               data: {
                 repository: {
+                  ...(operation === "IssueStatuses" ? { planningStatuses: null } : {}),
                   issue: missing ? null : { id: "I_42", ...issueState },
                 },
                 ...(operation === "IssueCommentScope"
@@ -489,14 +489,8 @@ describe("GitHubIssueTracker", () => {
               data: {
                 repository: {
                   planningStatuses,
-                  issue: { viewerCanSetStatus: false, status: planningStatuses.nodes[1] },
+                  issue: { id: "I_42", state: "OPEN", stateReason: null },
                 },
-              },
-            };
-          } else if (operation === "IssueNodeId") {
-            response = {
-              data: {
-                repository: { issue: { id: "I_42", state: "OPEN", stateReason: null } },
               },
             };
           } else {
@@ -561,14 +555,20 @@ describe("GitHubIssueTracker", () => {
           closedByPullRequestsReferences: { pageInfo: page, nodes: [] },
         });
         const body =
-          operation === "IssueSearchWithStatus" || operation === "IssueDetailWithStatus"
+          operation === "IssueStatuses" || operation.endsWith("WithStatus")
             ? {
                 data: null,
                 errors: [{ message: "Field 'status' doesn't exist on type 'Issue'" }],
               }
             : operation === "IssueDetail"
               ? detail
-              : { data: { search: { pageInfo: page, nodes: [] } } };
+              : operation === "IssueNodeId"
+                ? {
+                    data: {
+                      repository: { issue: { id: "I_42", state: "OPEN", stateReason: null } },
+                    },
+                  }
+                : { data: { search: { pageInfo: page, nodes: [] } } };
         return Effect.succeed(
           HttpClientResponse.fromWeb(
             request,
@@ -589,18 +589,19 @@ describe("GitHubIssueTracker", () => {
         limit: 10,
       });
       expect(listing.items).toEqual([]);
-      const issue = yield* api.getIssue({
-        cwd: "/w",
-        host: "github.com",
-        scope: "acme/web",
-        key: "42",
+      const target = { cwd: "/w", host: "github.com", scope: "acme/web", key: "42" };
+      expect((yield* api.getIssue(target)).key).toBe("42");
+      // The issue is still proven to be one, and its states are GitHub's own.
+      expect(yield* Effect.flip(api.setState({ ...target, state: "Backlog" }))).toMatchObject({
+        detail: 'A GitHub issue has no "Backlog" state.',
       });
-      expect(issue.key).toBe("42");
       expect(operations).toEqual([
         "IssueSearchWithStatus",
         "IssueSearch",
         "IssueDetailWithStatus",
         "IssueDetail",
+        "IssueStatuses",
+        "IssueNodeId",
       ]);
     }),
   );
@@ -813,7 +814,7 @@ body:
         key: "42",
       });
       expect(seen).toEqual([
-        { owner: "acme", name: "web", number: 42 },
+        expect.objectContaining({ owner: "acme", name: "web", number: 42, page: true }),
         {
           owner: "acme",
           name: "web",
@@ -901,6 +902,102 @@ body:
           url: "https://github.com/acme/web/pull/50",
         },
       });
+
+      // A brief read asks for no reactions or timeline, and still finds what links to the issue.
+      const target = { cwd: "/w", host: "github.com", scope: "acme/web", key: "42" };
+      const brief = yield* api.getIssue({ ...target, brief: true });
+      expect(seen).toContainEqual(expect.objectContaining({ page: false }));
+      expect(brief.events.map((event) => event.detail)).toEqual(["acme/web#50"]);
+    }),
+  );
+});
+
+describe("GitHubIssueTracker project account", () => {
+  const accountedTracker = (read: Effect.Effect<string | null>, tokens: Array<string>) =>
+    GitHubIssueTracker.make.pipe(
+      Effect.provide(
+        GitHubRest.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              GitHubQuota.layer,
+              SourceControlRateLimit.layer,
+              Layer.mock(GitHubCredentials.GitHubCredentials)({
+                saved: () => Effect.succeedNone,
+                get: (host) =>
+                  Effect.succeed({
+                    host,
+                    token: Redacted.make("host-token"),
+                    source: "gh" as const,
+                    fingerprint: "host",
+                  }),
+                forProjectAccount: (host, account) =>
+                  Effect.succeed({
+                    host,
+                    token: Redacted.make(`token-for-${account}`),
+                    source: "gh" as const,
+                    fingerprint: `project-${account}`,
+                  }),
+              }),
+              Layer.mock(GitHubAppSignIn.GitHubAppSignIn)({
+                enabled: false,
+                token: () => Effect.succeedNone,
+                invalidate: () => Effect.void,
+              }),
+              Layer.succeed(
+                HttpClient.HttpClient,
+                HttpClient.make((request) =>
+                  Effect.sync(() => {
+                    tokens.push(request.headers["authorization"] ?? "");
+                    return HttpClientResponse.fromWeb(
+                      request,
+                      new Response(JSON.stringify({ data: { viewer: { login: "octocat" } } }), {
+                        headers: { "content-type": "application/json" },
+                      }),
+                    );
+                  }),
+                ),
+              ),
+              ProjectGitHubAccount.layer.pipe(
+                Layer.provide(
+                  TestSourceControlHost.layer({
+                    git: {
+                      probeWorkTree: () => Effect.succeed({ _tag: "Repository", atRoot: true }),
+                      readLocalConfigValue: () => read,
+                    },
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+  it.effect("reads with the checkout's account", () =>
+    Effect.gen(function* () {
+      const tokens: Array<string> = [];
+      const api = yield* accountedTracker(Effect.succeed("x"), tokens);
+      expect(yield* api.getViewer({ cwd: "/w", host: "github.com" })).toBe("octocat");
+      expect(tokens).toEqual(["Bearer token-for-x"]);
+    }),
+  );
+
+  it.effect("reads with the host credential when the checkout names no account", () =>
+    Effect.gen(function* () {
+      const tokens: Array<string> = [];
+      const api = yield* accountedTracker(Effect.succeed(null), tokens);
+      yield* api.getViewer({ cwd: "/w", host: "github.com" });
+      expect(tokens).toEqual(["Bearer host-token"]);
+    }),
+  );
+
+  it.effect("fails without sending a request when the account cannot be read", () =>
+    Effect.gen(function* () {
+      const tokens: Array<string> = [];
+      const api = yield* accountedTracker(Effect.succeed("not a login"), tokens);
+      const error = yield* api.getViewer({ cwd: "/w", host: "github.com" }).pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "IssueTrackerError", operation: "getViewer" });
+      expect(tokens).toEqual([]);
     }),
   );
 });

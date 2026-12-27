@@ -3,11 +3,12 @@ import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-reac
 import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import { useMessages, msg } from "gt-react";
 import { useContext } from "react";
 
-import { m, type MessageResolver } from "../i18n/messages";
+import type { MessageResolver } from "../i18n/messages";
 
 const EMPTY_ASYNC_RESULT_ATOM = Atom.make(AsyncResult.initial<never, never>(false)).pipe(
   Atom.withLabel("web-environment-query:empty"),
@@ -18,6 +19,8 @@ export interface EnvironmentQueryView<A, E = unknown> {
   readonly dataUpdatedAt: number;
   readonly error: string | null;
   readonly failure: E | null;
+  /** The server does not know the method, as an older server does not for a newer client's read. */
+  readonly unknownMethod: boolean;
   readonly isPending: boolean;
   readonly isSuccess: boolean;
   readonly refresh: () => void;
@@ -25,13 +28,21 @@ export interface EnvironmentQueryView<A, E = unknown> {
 
 export function formatEnvironmentQueryError(
   cause: Cause.Cause<unknown>,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver,
 ): string {
   const error = Cause.squash(cause);
   return (
     (error instanceof Error ? errorDisplayMessage(error, resolve) : null) ??
     resolve(msg("The environment request failed."))
   );
+}
+
+const UNKNOWN_RPC_METHOD = /^Unknown request tag\b/;
+
+function isUnknownMethod(cause: Cause.Cause<unknown>): boolean {
+  const defect = Cause.squash(cause);
+  const text = typeof defect === "string" ? defect : defect instanceof Error ? defect.message : "";
+  return UNKNOWN_RPC_METHOD.test(text);
 }
 
 function queryUpdatedAt(result: AsyncResult.AsyncResult<unknown, unknown>): number {
@@ -44,8 +55,10 @@ function queryUpdatedAt(result: AsyncResult.AsyncResult<unknown, unknown>): numb
 
 export function useEnvironmentQuery<A, E>(
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>> | null,
-  resolve: MessageResolver = m,
+  providedResolve?: MessageResolver,
 ): EnvironmentQueryView<A, E> {
+  const currentMessages = useMessages();
+  const resolve = providedResolve ?? currentMessages;
   const selectedAtom = atom ?? EMPTY_ASYNC_RESULT_ATOM;
   const result = useAtomValue(selectedAtom);
   const refresh = useAtomRefresh(selectedAtom);
@@ -55,6 +68,7 @@ export function useEnvironmentQuery<A, E>(
     error: result._tag === "Failure" ? formatEnvironmentQueryError(result.cause, resolve) : null,
     failure:
       result._tag === "Failure" ? Option.getOrNull(Cause.findErrorOption(result.cause)) : null,
+    unknownMethod: result._tag === "Failure" && isUnknownMethod(result.cause),
     isPending: atom !== null && result.waiting,
     isSuccess: result._tag === "Success",
     refresh,

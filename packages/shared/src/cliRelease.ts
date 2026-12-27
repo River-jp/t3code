@@ -3,8 +3,17 @@ import * as Schema from "effect/Schema";
 
 import { compareSemverVersions } from "./semver.ts";
 
-const CLI_RELEASE_REPOSITORY = "pingdotgg/t3code";
+const CLI_RELEASE_REPOSITORY = "River-jp/t3code";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
+/**
+ * Installer scripts published as release assets of the fork. `main` mirrors upstream, so the
+ * fork's releases attach `install.sh` / `install.ps1` instead. Never point users at upstream
+ * installers, `raw.githubusercontent.com/.../main/...`, or `npx t3`.
+ */
+export const CLI_INSTALL_SH_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/latest/download/install.sh`;
+export const CLI_INSTALL_PS1_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/latest/download/install.ps1`;
+export const CLI_INSTALL_SH_COMMAND = `curl -fsSL ${CLI_INSTALL_SH_URL} | sh`;
+export const CLI_INSTALL_PS1_COMMAND = `irm ${CLI_INSTALL_PS1_URL} | iex`;
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";
 
@@ -103,6 +112,11 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
+/** This fork's releases hold every channel. The upstream download page serves upstream builds. */
+export function desktopDownloadPage(_channel: "latest" | "nightly"): string {
+  return CLI_RELEASES_PAGE_URL;
+}
+
 /**
  * The update feed file a desktop app on this platform reads, which an update mirror publishes at
  * its root beside the release's CLI archives.
@@ -132,8 +146,8 @@ export function acceptsTrackSwitchRelease(
 }
 
 /** Page until the channel matches; nightlies can push preview/stable releases past the first page. */
-export function cliReleaseIndexPageUrl(page: number): string {
-  return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=100&page=${page}`;
+export function cliReleaseIndexPageUrl(page: number, pageSize = 100): string {
+  return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=${pageSize}&page=${page}`;
 }
 
 /** Draft assets are not publicly downloadable; include them only when authenticated. */

@@ -5,7 +5,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -17,6 +18,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { CHILD_CLI_ZERO_TELEMETRY_ENV } from "./instanceEnvironment.ts";
 import * as ProviderLatestVersions from "./ProviderLatestVersions.ts";
 import {
   createProviderVersionAdvisory,
@@ -487,42 +489,70 @@ it.layer(
             lockKey: `npm-global:${normalizeCommandPath(tempDir)}`,
             env: providerEnv,
           },
+          commandPath: normalizeCommandPath(NodeFS.realpathSync(link)),
         });
-      }),
-  );
-
-  // Omarchy puts a plain-script dispatcher first on PATH; it drops its own folder from PATH and execs the next match.
-  it.effect.skipIf(!symlinksSupported)(
-    "sees past Omarchy's account dispatcher to the npm install it runs",
-    () =>
-      Effect.gen(function* () {
-        const tempDir = yield* makeTempDir("t3-omarchy-dispatcher");
-        linkIntoPackage(tempDir, "package-tool", [
+        // A global under another Node version's prefix is another installation.
+        const otherNode = NodePath.join(tempDir, "node", "v22.14.0");
+        const otherLink = linkIntoPackage(otherNode, "package-tool", [
           "lib",
           "node_modules",
           "@example",
           "package-tool",
         ]);
-        const dispatcherDir = NodePath.join(tempDir, ".local/share/omarchy/agent-accounts/bin");
-        NodeFS.mkdirSync(dispatcherDir, { recursive: true });
-        NodeFS.writeFileSync(
-          NodePath.join(dispatcherDir, "package-tool"),
-          '#!/bin/bash\nexec omarchy-agent-account-exec package-tool "$@"\n',
-          { mode: 0o755 },
-        );
-        const env = {
-          HOME: tempDir,
-          PATH: [dispatcherDir, NodePath.join(tempDir, "bin")].join(NodePath.delimiter),
-        };
-
-        const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
-          packageToolUpdate,
-          { binaryPath: "package-tool", env },
-        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
-
-        expect(capabilities.update?.lockKey).toBe(`npm-global:${normalizeCommandPath(tempDir)}`);
+        const other = yield* resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
+          binaryPath: otherLink,
+          env: { PATH: NodePath.join(otherNode, "bin") },
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
+        expect(other.commandPath).toBe(normalizeCommandPath(NodeFS.realpathSync(otherLink)));
+        // A server that runs the package's own script names the same installation.
+        const direct = yield* resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
+          binaryPath: NodeFS.realpathSync(link),
+          env: providerEnv,
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
+        expect(direct.commandPath).toBe(capabilities.commandPath);
       }),
   );
+
+  // Omarchy puts a plain-script dispatcher first on PATH; it drops its own folder from PATH and execs the next match.
+  // Omarchy 4.6.1 moved the dispatchers to ~/.local/state; older sessions keep ~/.local/share.
+  for (const base of [".local/share", ".local/state"]) {
+    it.effect.skipIf(!symlinksSupported)(
+      `sees past Omarchy's account dispatcher in ~/${base}/omarchy to the npm install it runs`,
+      () =>
+        Effect.gen(function* () {
+          const tempDir = yield* makeTempDir("t3-omarchy-dispatcher");
+          linkIntoPackage(tempDir, "package-tool", [
+            "lib",
+            "node_modules",
+            "@example",
+            "package-tool",
+          ]);
+          const dispatcherDir = NodePath.join(tempDir, base, "omarchy/agent-accounts/bin");
+          NodeFS.mkdirSync(dispatcherDir, { recursive: true });
+          NodeFS.writeFileSync(
+            NodePath.join(dispatcherDir, "package-tool"),
+            '#!/bin/bash\nexec omarchy-agent-account-exec package-tool "$@"\n',
+            { mode: 0o755 },
+          );
+          const env = {
+            HOME: tempDir,
+            PATH: [dispatcherDir, NodePath.join(tempDir, "bin")].join(NodePath.delimiter),
+          };
+
+          const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
+            packageToolUpdate,
+            { binaryPath: "package-tool", env },
+          ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
+
+          expect(capabilities.update?.lockKey).toBe(`npm-global:${normalizeCommandPath(tempDir)}`);
+          expect(capabilities.commandPath).toBe(
+            normalizeCommandPath(
+              NodeFS.realpathSync(NodePath.join(tempDir, "bin", "package-tool")),
+            ),
+          );
+        }),
+    );
+  }
 
   it("derives the npm prefix only from the global lib/node_modules layout", () => {
     expect(
@@ -605,6 +635,65 @@ it.layer(
       expect(capabilities.lookupLatestVersion).toBeDefined();
       expect(capabilities.manualCommand).toBe("choco upgrade claude-code");
     }),
+  );
+
+  it.effect(
+    "forces zero-telemetry on its package-manager probes over the provider's environment",
+    () =>
+      Effect.gen(function* () {
+        const spawned: Array<{ env?: NodeJS.ProcessEnv; extendEnv?: boolean }> = [];
+        const capabilities = yield* resolvePackageManagedProviderMaintenance(claudeUpdate, {
+          binaryPath: "claude",
+          resolvedCommandPath: chocolateyShim,
+          realCommandPath: chocolateyShim,
+          env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1", disable_telemetry: "0" },
+          platform: "win32",
+        }).pipe(
+          Effect.provideService(HostProcess.Platform, "win32"),
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            ChildProcessSpawner.make((command) => {
+              spawned.push(
+                (command as unknown as { readonly options: (typeof spawned)[number] }).options,
+              );
+              return Effect.succeed(
+                ChildProcessSpawner.makeHandle({
+                  pid: ChildProcessSpawner.ProcessId(1),
+                  exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+                  exitStatus: Effect.succeed({
+                    _tag: "Exited" as const,
+                    code: ChildProcessSpawner.ExitCode(0),
+                  }),
+                  isRunning: Effect.succeed(false),
+                  kill: () => Effect.void,
+                  unref: Effect.succeed(Effect.void),
+                  stdin: Sink.drain,
+                  stdout: Stream.encodeText(Stream.make("claude-code|2.1.304")),
+                  stderr: Stream.empty,
+                  all: Stream.empty,
+                  getInputFd: () => Sink.drain,
+                  getOutputFd: () => Stream.empty,
+                }),
+              );
+            }),
+          ),
+        );
+
+        yield* resolveLatestProviderVersion(capabilities).pipe(
+          Effect.provide(ProviderLatestVersions.layer),
+          Effect.provideService(
+            HttpClient.HttpClient,
+            HttpClient.make(() => Effect.die("the installer's latest should not come from npm")),
+          ),
+        );
+
+        expect(spawned.length).toBeGreaterThan(0);
+        for (const options of spawned) {
+          expect(options.extendEnv).toBe(true);
+          expect(options.env).toMatchObject(CHILD_CLI_ZERO_TELEMETRY_ENV);
+          expect(options.env?.disable_telemetry).toBeUndefined();
+        }
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   it.effect.each([
@@ -995,7 +1084,14 @@ it.layer(
       const tempDir = yield* makeTempDir("t3-native-capabilities");
       const nativeBinDir = NodePath.join(tempDir, ".local", "bin");
       const nativePath = NodePath.join(nativeBinDir, "native-package-tool");
-      writeExecutable(nativePath);
+      // An updater re-points the command's link to each version it installs.
+      const versionPath = NodePath.join(tempDir, "versions", "1.0.0", "native-package-tool");
+      writeExecutable(versionPath);
+      NodeFS.mkdirSync(nativeBinDir, { recursive: true });
+      NodeFS.symlinkSync(versionPath, nativePath);
+      const aliasPath = NodePath.join(tempDir, "alias", "native-package-tool");
+      NodeFS.mkdirSync(NodePath.dirname(aliasPath));
+      NodeFS.symlinkSync(nativePath, aliasPath);
 
       const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(
         nativePackageToolUpdate,
@@ -1021,7 +1117,21 @@ it.layer(
           args: ["update"],
           lockKey: "nativePackageTool-native",
         },
+        // The version folder an update re-points the link to is masked.
+        commandPath: `${normalizeCommandPath(NodeFS.realpathSync(tempDir))}/versions/*/native-package-tool`,
       });
+      // A server launching through an alias of the link names the same installation.
+      const viaAlias = yield* resolveProviderMaintenanceCapabilitiesEffect(
+        nativePackageToolUpdate,
+        {
+          binaryPath: aliasPath,
+          env: { PATH: nativeBinDir },
+        },
+      ).pipe(
+        Effect.provideService(HostProcess.Platform, "darwin"),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn),
+      );
+      expect(viaAlias.commandPath).toBe(capabilities.commandPath);
     }),
   );
 
@@ -1066,6 +1176,7 @@ it.layer(
         expect(capabilities).toEqual({
           ...manualPackageTool,
           installPath: NodeFS.realpathSync(customPath),
+          commandPath: normalizeCommandPath(customPath),
         });
       }),
   );
@@ -1161,6 +1272,16 @@ it.layer(
           args: ["upgrade", upgradeTool],
         });
         expect(spawned).toContainEqual([mise.misePath, "which", "package-tool"]);
+        // The shim, the `latest` link and a server without mise name one installation.
+        const toolDir = NodeFS.realpathSync(NodePath.resolve(mise.latestBinaryPath, "../../.."));
+        expect(capabilities.commandPath).toBe(
+          `${normalizeCommandPath(toolDir)}/*/bin/package-tool`,
+        );
+        const withoutMise = yield* resolveProviderMaintenanceCapabilitiesEffect(miseToolUpdate, {
+          binaryPath: mise.latestBinaryPath,
+          env: { PATH: "" },
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn));
+        expect(withoutMise.commandPath).toBe(capabilities.commandPath);
         // Resolution proves ownership but never asks mise for releases.
         expect(spawned.some((args) => args[1] === "latest")).toBe(false);
       }),
@@ -1327,23 +1448,35 @@ it.layer(
       writeExecutable(brewPath);
       const kegBinary = NodePath.join(tempDir, "Cellar", "package-tool", "1.0.0", "bin", "tool");
       writeExecutable(kegBinary);
+      const kegDir = NodePath.join(tempDir, "Cellar", "package-tool", "1.0.0");
+      NodeFS.mkdirSync(NodePath.join(tempDir, "opt"));
+      NodeFS.symlinkSync(kegDir, NodePath.join(tempDir, "opt", "package-tool"));
+      NodeFS.symlinkSync(kegBinary, NodePath.join(tempDir, "bin", "tool"));
+      const resolve = (binaryPath: string) =>
+        resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
+          binaryPath,
+          env: { PATH: "" },
+        }).pipe(
+          Effect.provideService(HostProcess.Platform, "darwin"),
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            stdoutSpawner((_command, args) => (args[0] === "--prefix" ? `${tempDir}\n` : "{}")),
+          ),
+        );
 
-      const capabilities = yield* resolveProviderMaintenanceCapabilitiesEffect(packageToolUpdate, {
-        binaryPath: kegBinary,
-        env: { PATH: "" },
-      }).pipe(
-        Effect.provideService(HostProcess.Platform, "darwin"),
-        Effect.provideService(
-          ChildProcessSpawner.ChildProcessSpawner,
-          stdoutSpawner((_command, args) => (args[0] === "--prefix" ? `${tempDir}\n` : "{}")),
-        ),
-      );
-
+      const capabilities = yield* resolve(kegBinary);
       expect(capabilities.update).toMatchObject({
         executable: brewPath,
         args: ["upgrade", "package-tool"],
         lockKey: "homebrew",
       });
+      // The keg's `opt` and `bin` links name one installation, whichever version is current.
+      for (const link of [
+        NodePath.join(tempDir, "opt", "package-tool", "bin", "tool"),
+        NodePath.join(tempDir, "bin", "tool"),
+      ]) {
+        expect((yield* resolve(link)).commandPath).toBe(capabilities.commandPath);
+      }
     }),
   );
 
@@ -1446,7 +1579,9 @@ it.layer(
             ),
           );
         };
-        const refresh = (yield* resolveKeg("package-tool")).refreshLatestVersionSource!;
+        const capabilities = yield* resolveKeg("package-tool");
+        const refresh = capabilities.refreshLatestVersionSource!;
+        expect(refresh.lockKey).toBe(capabilities.update?.lockKey);
         // Both kegs take the same update lock, so an explicit check runs one refresh for them.
         expect((yield* resolveKeg("other-tool")).refreshLatestVersionSource!.key).toBe(refresh.key);
 

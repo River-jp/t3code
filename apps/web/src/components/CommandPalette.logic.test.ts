@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vite-plus/test";
-import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { EnvironmentId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { SourceControlDiscoveryResult } from "@t3tools/contracts/sourceControl";
+import * as Option from "effect/Option";
 import type { Thread } from "../types";
 import { makeThreadFixture } from "../test-fixtures";
 import {
@@ -10,6 +13,7 @@ import {
   resolveAddProjectEntry,
   createCommandPaletteSearchState,
   reduceCommandPaletteSearchState,
+  githubAccountPickerOptions,
   type CommandPaletteUiState,
 } from "./CommandPalette.logic";
 
@@ -135,6 +139,48 @@ describe("buildThreadActionItems", () => {
     ]);
     expect(labels("up")).toEqual(["Actions", "Threads"]);
     expect(labels("pnpm up")).toEqual(["Threads"]);
+  });
+
+  it("labels a thread by its latest run, not only its last message", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-04T00:01:00.000Z"));
+    try {
+      const [item] = buildThreadActionItems({
+        threads: [
+          makeThread({
+            latestUserMessageAt: "2026-03-01T00:00:00.000Z",
+            latestRun: {
+              runId: RunId.make("run-1"),
+              status: "completed",
+              requestedAt: "2026-03-01T00:00:00.000Z",
+              startedAt: "2026-03-01T00:00:00.000Z",
+              completedAt: "2026-03-04T00:00:00.000Z",
+              assistantMessageId: null,
+            },
+          }),
+        ],
+        projectByKey: new Map(),
+        icon: null,
+        runThread: async () => undefined,
+      });
+
+      expect(item?.timestamp).toBe("1m ago");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reuses a thread's search subject across builds", () => {
+    const threads = [makeThread({ title: "Upgrade to pnpm 12" })];
+    const build = () =>
+      buildThreadActionItems({
+        threads,
+        projectByKey: new Map(),
+        icon: null,
+        runThread: async () => undefined,
+      })[0]?.threadSearch;
+
+    expect(build()).toBe(build());
   });
 
   it("hides subagent threads and delegated tasks but keeps forks", () => {
@@ -370,5 +416,90 @@ describe("command palette search return", () => {
     state = reduceCommandPaletteSearchState(state, { type: "back" });
     expect(state.query).toBe(">new thread");
     expect(state.views).toHaveLength(0);
+  });
+});
+
+describe("githubAccountPickerOptions", () => {
+  const account = (host: string, login: string, extra: { environmentVariable?: string } = {}) => ({
+    host,
+    account: login,
+    active: false,
+    authenticated: true,
+    ...extra,
+  });
+  const discovery = (
+    accounts: ReadonlyArray<ReturnType<typeof account>>,
+    cloneWithAccount: boolean | "absent" = true,
+  ): SourceControlDiscoveryResult => ({
+    versionControlSystems: [],
+    sourceControlProviders: [
+      {
+        kind: "github" as SourceControlDiscoveryResult["sourceControlProviders"][number]["kind"],
+        label: "GitHub",
+        status: "available",
+        version: Option.none(),
+        installHint: "Install gh",
+        detail: Option.none(),
+        auth: {
+          status: "authenticated",
+          account: Option.none(),
+          host: Option.some("github.com"),
+          detail: Option.none(),
+          accounts,
+          ...(cloneWithAccount === "absent" ? {} : { cloneWithAccount }),
+        },
+      },
+    ],
+  });
+  const onDefaultHost = { kind: "default-host" } as const;
+
+  it("offers the accounts on the default host when there are at least two", () => {
+    expect(
+      githubAccountPickerOptions(
+        discovery([account("github.com", "work"), account("github.com", "me")]),
+        onDefaultHost,
+      ),
+    ).toEqual({ host: "github.com", logins: ["work", "me"] });
+    expect(
+      githubAccountPickerOptions(discovery([account("github.com", "work")]), onDefaultHost),
+    ).toBeNull();
+  });
+
+  it("ignores token-variable logins, other hosts and unauthenticated logins", () => {
+    expect(
+      githubAccountPickerOptions(
+        discovery([
+          account("github.com", "work"),
+          account("github.com", "bot", { environmentVariable: "GH_TOKEN" }),
+          account("ghe.acme.test", "other"),
+          { ...account("github.com", "expired"), authenticated: false },
+        ]),
+        onDefaultHost,
+      ),
+    ).toBeNull();
+  });
+
+  it("stays hidden when the server does not apply a choice", () => {
+    const accounts = [account("github.com", "work"), account("github.com", "me")];
+    expect(githubAccountPickerOptions(discovery(accounts, false), onDefaultHost)).toBeNull();
+    expect(githubAccountPickerOptions(discovery(accounts, "absent"), onDefaultHost)).toBeNull();
+    expect(githubAccountPickerOptions(null, onDefaultHost)).toBeNull();
+  });
+
+  it("follows a pasted HTTPS URL's host and offers nothing for other transports", () => {
+    const accounts = [
+      account("github.com", "work"),
+      account("github.com", "me"),
+      account("ghe.acme.test", "a"),
+      account("ghe.acme.test", "b"),
+    ];
+    const urlOn = (url: string) =>
+      githubAccountPickerOptions(discovery(accounts), { kind: "url", url });
+    expect(urlOn("https://ghe.acme.test/acme/web.git")?.host).toBe("ghe.acme.test");
+    expect(urlOn("https://GitHub.com/acme/web")?.logins).toEqual(["work", "me"]);
+    expect(urlOn("git@github.com:acme/web.git")).toBeNull();
+    expect(urlOn("ssh://git@github.com/acme/web.git")).toBeNull();
+    expect(urlOn("https://gitlab.com/acme/web")).toBeNull();
+    expect(urlOn("acme/web")).toBeNull();
   });
 });

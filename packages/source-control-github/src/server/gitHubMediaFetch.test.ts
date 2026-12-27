@@ -3,11 +3,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubMediaFetch from "./gitHubMediaFetch.ts";
+import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubRest from "./GitHubRest.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
+import { layerFixed as projectAccountFixed } from "./ProjectGitHubAccount.testing.ts";
+
+const makeFetchMedia = GitHubMediaFetch.make.pipe(Effect.provide(projectAccountFixed()));
 
 const PR_REPOSITORY = "enterprise/private";
 
@@ -17,18 +23,39 @@ const makeSsoFixture = (uploadUrl: string) => {
   const rendered: Array<GitHubRest.GitHubRestInput> = [];
   const signedUrls: Array<string> = [];
   const requests: Array<{ url: string; authorization?: string; range?: string }> = [];
-  const credential = (host: string) =>
-    Effect.sync(() => ({
-      host,
-      token: Redacted.make(state.account),
-      fingerprint: state.account,
-      source: "gh" as const,
-    }));
+  /** The repositories credential lookups and renders were scoped to. */
+  const credentialScopes: Array<string | null | undefined> = [];
+  const renderScopes: Array<string | null> = [];
+  const renderAccounts: Array<string | null> = [];
+  const credential = (host: string, repository?: string | null) =>
+    Effect.sync(
+      () => (
+        credentialScopes.push(repository),
+        {
+          host,
+          token: Redacted.make(state.account),
+          fingerprint: state.account,
+          source: "gh" as const,
+        }
+      ),
+    );
   const layer = Layer.mergeAll(
-    Layer.mock(GitHubCredentials.GitHubCredentials)({ get: credential }),
+    Layer.mock(GitHubCredentials.GitHubCredentials)({
+      get: credential,
+      forProjectAccount: (host, account) =>
+        Effect.succeed({
+          host,
+          token: Redacted.make(account),
+          fingerprint: account,
+          source: "gh" as const,
+        }),
+    }),
     Layer.mock(GitHubRest.GitHubRest)({
+      withRepositoryAccount: (input, effect) =>
+        Effect.sync(() => renderScopes.push(input.repository)).pipe(Effect.andThen(effect)),
       rest: (input) =>
-        Effect.sync(() => {
+        Effect.map(ProjectGitHubAccount.ProjectGitHubAccount, (project) => {
+          renderAccounts.push(ProjectGitHubAccount.effectiveAccount(project));
           rendered.push(input);
           const signed = `https://private-user-images.githubusercontent.com/1/upload.mp4?jwt=${state.account}-${rendered.length}&x=1`;
           const inRepository =
@@ -72,15 +99,133 @@ const makeSsoFixture = (uploadUrl: string) => {
       ),
     ),
   );
-  return { layer, state, rendered, signedUrls, requests };
+  return {
+    layer,
+    state,
+    rendered,
+    signedUrls,
+    requests,
+    credentialScopes,
+    renderScopes,
+    renderAccounts,
+  };
 };
 
 describe("GitHubMediaFetch", () => {
+  describe("in a checkout with its own account", () => {
+    const image = "https://raw.githubusercontent.com/owner/repo/main/shot.png";
+    const fetchWith = (
+      resolver: Layer.Layer<ProjectGitHubAccount.ProjectGitHubAccountResolver>,
+      request: { readonly url: string; readonly cwd?: string },
+    ) => {
+      const authorizations: Array<string | undefined> = [];
+      const restAccounts: Array<string | null> = [];
+      const held = (host: string, token: string) => ({
+        host,
+        token: Redacted.make(token),
+        fingerprint: token,
+        source: "gh" as const,
+      });
+      return Effect.gen(function* () {
+        const fetchMedia = yield* GitHubMediaFetch.make;
+        const response = yield* fetchMedia({ ...request, headers: {} });
+        return { status: response?.status ?? null, authorizations, restAccounts };
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            resolver,
+            Layer.mock(GitHubRest.GitHubRest)({
+              credential: (host) =>
+                Effect.map(ProjectGitHubAccount.ProjectGitHubAccount, (state) => {
+                  restAccounts.push(ProjectGitHubAccount.effectiveAccount(state));
+                  return held(host, "rest-token");
+                }),
+              rest: () =>
+                Effect.succeed({
+                  status: 404,
+                  headers: {},
+                  body: "{}",
+                  truncated: false,
+                  invalidUtf8: false,
+                }),
+            }),
+            Layer.mock(GitHubCredentials.GitHubCredentials)({
+              get: (host) => Effect.succeed(held(host, "host-token")),
+              forProjectAccount: (host, account) => Effect.succeed(held(host, `${account}-token`)),
+            }),
+          ),
+        ),
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) => {
+            authorizations.push(request.headers.authorization);
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(null, { status: 200, headers: { "content-type": "image/png" } }),
+              ),
+            );
+          }),
+        ),
+        Effect.scoped,
+      );
+    };
+
+    it.effect("loads media as that account, and as the host's account elsewhere", () =>
+      Effect.gen(function* () {
+        const work = projectAccountFixed("work");
+        expect(yield* fetchWith(work, { url: image, cwd: "/repo" })).toMatchObject({
+          status: 200,
+          authorizations: ["Bearer work-token"],
+        });
+        expect(yield* fetchWith(work, { url: image })).toMatchObject({
+          authorizations: ["Bearer host-token"],
+        });
+        expect(
+          yield* fetchWith(projectAccountFixed(null), { url: image, cwd: "/repo" }),
+        ).toMatchObject({ authorizations: ["Bearer host-token"] });
+      }),
+    );
+
+    it.effect("looks a release up as that account", () =>
+      Effect.gen(function* () {
+        const { restAccounts } = yield* fetchWith(projectAccountFixed("work"), {
+          url: "https://github.com/owner/private/releases/download/v1/shot.png",
+          cwd: "/repo",
+        });
+        expect(restAccounts).toEqual(["work"]);
+      }),
+    );
+
+    it.effect("sends no credential when the account cannot be read", () =>
+      Effect.gen(function* () {
+        const unreadable = Layer.succeed(
+          ProjectGitHubAccount.ProjectGitHubAccountResolver,
+          ProjectGitHubAccount.ProjectGitHubAccountResolver.of({
+            resolve: (cwd) =>
+              Effect.fail(
+                new ProjectGitHubAccount.ProjectGitHubAccountUnreadableError({
+                  cwd,
+                  reason: "git-failed",
+                }),
+              ),
+            invalidateAll: Effect.void,
+          }),
+        );
+        expect(yield* fetchWith(unreadable, { url: image, cwd: "/repo" })).toEqual({
+          status: null,
+          authorizations: [],
+          restAccounts: [],
+        });
+      }),
+    );
+  });
+
   it.effect("loads private media immediately after login with the GitHub credential", () => {
     let lookups = 0;
     const authorizations: Array<string | undefined> = [];
     return Effect.gen(function* () {
-      const fetchMedia = yield* GitHubMediaFetch.make;
+      const fetchMedia = yield* makeFetchMedia;
       const request = {
         url: "https://raw.githubusercontent.com/owner/repo/main/shot.png",
         headers: {},
@@ -128,7 +273,7 @@ describe("GitHubMediaFetch", () => {
   it.effect("keeps the credential off the object store a redirect hands the media to", () => {
     const authorizations: Array<[string, string | undefined]> = [];
     return Effect.gen(function* () {
-      const fetchMedia = yield* GitHubMediaFetch.make;
+      const fetchMedia = yield* makeFetchMedia;
       const response = yield* fetchMedia({
         url: "https://github.com/user-attachments/assets/1a1842fb",
         headers: { range: "bytes=0-1" },
@@ -180,7 +325,7 @@ describe("GitHubMediaFetch", () => {
       const url = "https://github.com/user-attachments/assets/explicit-pr-context";
       const fixture = makeSsoFixture(url);
       return Effect.gen(function* () {
-        const fetchMedia = yield* GitHubMediaFetch.make;
+        const fetchMedia = yield* makeFetchMedia;
         const request = { url, headers: {}, repository: PR_REPOSITORY };
         expect((yield* fetchMedia(request))?.status).toBe(200);
         expect((yield* fetchMedia({ ...request, headers: { range: "bytes=2-5" } }))?.status).toBe(
@@ -199,16 +344,34 @@ describe("GitHubMediaFetch", () => {
           { url: fixture.signedUrls[0] },
           { url: fixture.signedUrls[0], range: "bytes=2-5" },
         ]);
+        // Every credential lookup and the render run as the pull request repository's account.
+        expect(new Set(fixture.credentialScopes)).toEqual(new Set([PR_REPOSITORY]));
+        expect(fixture.renderScopes).toEqual([PR_REPOSITORY]);
       }).pipe(Effect.provide(fixture.layer));
     },
   );
+
+  it.effect("renders an SSO upload as the checkout's own account", () => {
+    const url = "https://github.com/user-attachments/assets/checkout-account";
+    const fixture = makeSsoFixture(url);
+    return Effect.gen(function* () {
+      const fetchMedia = yield* GitHubMediaFetch.make.pipe(
+        Effect.provide(projectAccountFixed("work")),
+      );
+      const request = { url, headers: {}, repository: PR_REPOSITORY, cwd: "/repo" };
+      expect((yield* fetchMedia(request))?.status).toBe(200);
+      expect(fixture.renderAccounts).toEqual(["work"]);
+      expect(fixture.requests[0]).toEqual({ url, authorization: "Bearer work" });
+      expect(fixture.credentialScopes).toEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
 
   it.effect("renders a fresh signed URL after an account switch, early expiry, or its TTL", () => {
     const url = "https://github.com/user-attachments/assets/cache-lifecycle";
     const fixture = makeSsoFixture(url);
     const request = { url, headers: {}, repository: PR_REPOSITORY };
     return Effect.gen(function* () {
-      const fetchMedia = yield* GitHubMediaFetch.make;
+      const fetchMedia = yield* makeFetchMedia;
       yield* fetchMedia(request);
       fixture.state.account = "account-b";
       yield* fetchMedia(request);
@@ -225,6 +388,162 @@ describe("GitHubMediaFetch", () => {
     }).pipe(Effect.provide(fixture.layer));
   });
 
+  describe("release downloads", () => {
+    const url = "https://github.com/owner/private/releases/download/v1%2Btest/shot%20%231%25.png";
+    const credential = {
+      token: Redacted.make("release-test-token"),
+      source: "app" as const,
+      fingerprint: "release-test",
+    };
+    const objectUrl = "https://release-assets.githubusercontent.com/shot.png?signature=test";
+
+    it.effect(
+      "downloads the exact release asset for a tag with a slash through the API without leaking auth on redirect",
+      () => {
+        const tag = "release%2Fv1";
+        const requests: Array<{ url: string; authorization: string | undefined }> = [];
+        const lookups: Array<GitHubRest.GitHubRestInput & { pinned: string | undefined }> = [];
+        const downloadUrl = "https://api.github.com/repos/owner/private/releases/assets/42";
+        return Effect.gen(function* () {
+          const fetchMedia = yield* makeFetchMedia;
+          const response = yield* fetchMedia({ url: url.replace("v1%2Btest", tag), headers: {} });
+          expect(response?.status).toBe(200);
+          expect(response && (yield* response.text)).toBe("release-image-bytes");
+          expect(lookups).toMatchObject([
+            {
+              host: "github.com",
+              operation: "getReleaseByTag",
+              path: `repos/owner/private/releases/tags/${tag}`,
+              pinned: "release-test-token",
+            },
+          ]);
+          expect(requests).toEqual([
+            { url: downloadUrl, authorization: "Bearer release-test-token" },
+            { url: objectUrl, authorization: undefined },
+          ]);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              // Signed in only through the app, which `GitHubCredentials` does not hold.
+              Layer.mock(GitHubCredentials.GitHubCredentials)({
+                get: (host) => Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host })),
+              }),
+              Layer.mock(GitHubRest.GitHubRest)({
+                credential: () => Effect.succeed(credential),
+                rest: (input) =>
+                  Effect.gen(function* () {
+                    const pinned = yield* GitHubRequestPolicy.PinnedGitHubCredential;
+                    lookups.push({
+                      ...input,
+                      pinned: pinned ? Redacted.value(pinned.token) : undefined,
+                    });
+                    return {
+                      status: 200,
+                      headers: {},
+                      truncated: false,
+                      invalidUtf8: false,
+                      body: JSON.stringify({
+                        assets: [
+                          { id: 41, name: "shot #1%.png.bak" },
+                          {
+                            id: 42,
+                            name: "shot #1%.png",
+                            url: "https://untrusted.invalid/ignored",
+                          },
+                        ],
+                      }),
+                    };
+                  }),
+              }),
+            ),
+          ),
+          Effect.provideService(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => {
+              requests.push({ url: request.url, authorization: request.headers.authorization });
+              if (request.url === downloadUrl) {
+                expect(request.headers.accept).toBe("application/octet-stream");
+                return Effect.succeed(
+                  HttpClientResponse.fromWeb(
+                    request,
+                    new Response(null, { status: 302, headers: { location: objectUrl } }),
+                  ),
+                );
+              }
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response("release-image-bytes", {
+                    status: request.url === objectUrl ? 200 : 404,
+                  }),
+                ),
+              );
+            }),
+          ),
+          Effect.scoped,
+        );
+      },
+    );
+
+    it.effect.each(["no credential", "lookup fails"])(
+      "loads public release bytes anonymously when %s",
+      (mode) => {
+        const requests: Array<{ url: string; authorization: string | undefined }> = [];
+        const lookups: Array<string | undefined> = [];
+        return Effect.gen(function* () {
+          const fetchMedia = yield* makeFetchMedia;
+          expect((yield* fetchMedia({ url, headers: {} }))?.status).toBe(200);
+          expect(requests).toEqual([
+            { url, authorization: undefined },
+            { url: objectUrl, authorization: undefined },
+          ]);
+          // An app credential that cannot see the release hands on to the user's own.
+          expect(lookups).toEqual(mode === "no credential" ? [] : ["app", "gh"]);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              Layer.mock(GitHubCredentials.GitHubCredentials)({}),
+              Layer.mock(GitHubRest.GitHubRest)({
+                credential: (host, options) => {
+                  expect(options?.repository).toBe("owner/private");
+                  return mode === "no credential"
+                    ? Effect.fail(new GitHubCredentials.GitHubNotSignedInError({ host }))
+                    : Effect.succeed({
+                        ...credential,
+                        source: options?.personal ? ("gh" as const) : ("app" as const),
+                      });
+                },
+                rest: () =>
+                  Effect.gen(function* () {
+                    lookups.push((yield* GitHubRequestPolicy.PinnedGitHubCredential)?.source);
+                    return yield* new GitHubRequestPolicy.GitHubApiAuthenticationError({
+                      host: "github.com",
+                      operation: "getReleaseByTag",
+                    });
+                  }),
+              }),
+            ),
+          ),
+          Effect.provideService(
+            HttpClient.HttpClient,
+            HttpClient.make((request) => {
+              requests.push({ url: request.url, authorization: request.headers.authorization });
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  request.url === url
+                    ? new Response(null, { status: 302, headers: { location: objectUrl } })
+                    : new Response(null, { status: request.url === objectUrl ? 200 : 404 }),
+                ),
+              );
+            }),
+          ),
+          Effect.scoped,
+        );
+      },
+    );
+  });
+
   it.effect(
     "returns upstream 304 Not Modified directly, after redirects, and on Git LFS revalidation",
     () => {
@@ -237,7 +556,7 @@ describe("GitHubMediaFetch", () => {
       const oid = "5a8f16132efe3eb67a8dea335571beac2745147010dabcedde78dbe708e6bccd";
       const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 24\n`;
       return Effect.gen(function* () {
-        const fetchMedia = yield* GitHubMediaFetch.make;
+        const fetchMedia = yield* makeFetchMedia;
 
         const direct = yield* fetchMedia({
           url: "https://raw.githubusercontent.com/owner/repo/main/shot.png",

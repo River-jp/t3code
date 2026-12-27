@@ -1,4 +1,7 @@
-import { SourceControlSignInError, type SourceControlProviderKind } from "@t3tools/contracts";
+import {
+  SourceControlSignInError,
+  type SourceControlProviderKind,
+} from "@t3tools/contracts/sourceControl";
 import {
   defineSourceControlDriver,
   withOwnServices,
@@ -6,12 +9,15 @@ import {
 } from "@t3tools/source-control-core/server/driver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 
 import { definition } from "../shared/definition.ts";
 
+import * as GitHubAgentEnvironment from "./gitHubAgentEnvironment.ts";
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
+import * as GitHubCloneAccount from "./GitHubCloneAccount.ts";
+import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubMediaFetch from "./gitHubMediaFetch.ts";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubPullRequestProvider from "./GitHubPullRequestProvider.ts";
@@ -19,6 +25,7 @@ import * as GitHubRest from "./GitHubRest.ts";
 import * as GitHubHttpClient from "./GitHubHttpClient.ts";
 import * as GitHubIssueTracker from "./GitHubIssueTracker.ts";
 import * as GitHubSourceControlProvider from "./GitHubSourceControlProvider.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
 
 // `GitHubRest.layerWithDependencies` carries the quota reserve every GitHub reader shares, so it
 // must be built once; the driver is.
@@ -26,6 +33,7 @@ const services = GitHubPullRequestApi.layer.pipe(
   Layer.provideMerge(GitHubAppAccess.layer),
   Layer.provideMerge(GitHubRest.layerWithDependencies),
   Layer.provideMerge(GitHubHttpClient.layer),
+  Layer.provideMerge(ProjectGitHubAccount.layerInheritingServer),
 );
 
 const makeSignIn = Effect.gen(function* () {
@@ -98,6 +106,11 @@ export const makeStarRepository = Effect.gen(function* () {
   );
 });
 
+const makeInvalidateCredentials = Effect.map(
+  GitHubCredentials.GitHubCredentials,
+  (credentials) => credentials.invalidate,
+);
+
 const makeInstance = Effect.gen(function* () {
   const mediaHttpClient = yield* HttpClient.HttpClient;
   return yield* withOwnServices(
@@ -110,8 +123,11 @@ const makeInstance = Effect.gen(function* () {
         Effect.provideService(HttpClient.HttpClient, mediaHttpClient),
       ),
       signIn: makeSignIn,
+      cloneAccount: GitHubCloneAccount.make,
+      invalidateCredentials: makeInvalidateCredentials,
       isRepositoryStarred: makeIsRepositoryStarred,
       starRepository: makeStarRepository,
+      agentEnvironment: GitHubAgentEnvironment.make,
     }),
     services,
   );

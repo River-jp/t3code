@@ -37,6 +37,14 @@ describe("OtelEnvironment", () => {
       resourceAttributes: { team: "core", message: "hello world" },
       warnings: [],
     },
+    {
+      name: "trims whitespace around keys and values without touching encoded spaces",
+      env: {
+        OTEL_RESOURCE_ATTRIBUTES: "team=core, host.name = build-7 ,message=%20kept%20",
+      },
+      resourceAttributes: { team: "core", "host.name": "build-7", message: " kept " },
+      warnings: [],
+    },
   ])("resource attributes: $name", ({ env, resourceAttributes, warnings }) =>
     Effect.gen(function* () {
       const resolved = yield* load(env);
@@ -221,41 +229,24 @@ describe("OtelEnvironment", () => {
 });
 
 describe("isRelayTracingEnabled", () => {
-  it("turns off for DO_NOT_TRACK, even when T3 telemetry is on", () => {
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "1" }));
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        DO_NOT_TRACK: "true",
-        T3CODE_TELEMETRY_ENABLED: "1",
-      }),
-    );
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "0" }));
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({ DO_NOT_TRACK: "" }));
+  it("is permanently off whatever the environment says", () => {
+    for (const env of [
+      {},
+      { DO_NOT_TRACK: "0" },
+      { T3CODE_TELEMETRY_ENABLED: "true" },
+      { T3CODE_TELEMETRY_ENABLED: "false" },
+      { OTEL_SDK_DISABLED: "true" },
+      { OTEL_SDK_DISABLED: "true", T3CODE_OTEL_SDK_DISABLED: "false" },
+      { T3CODE_TELEMETRY_ENABLED: "true", T3CODE_OTEL_SDK_DISABLED: "false" },
+    ]) {
+      assert.isFalse(OtelEnvironment.isRelayTracingEnabled(env));
+    }
   });
 
-  it("defaults on and respects the T3CODE SDK override of the standard kill switch", () => {
-    assert.isTrue(OtelEnvironment.isRelayTracingEnabled({}));
-    assert.isFalse(OtelEnvironment.isRelayTracingEnabled({ OTEL_SDK_DISABLED: "true" }));
-    assert.isTrue(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "true",
-        T3CODE_OTEL_SDK_DISABLED: "false",
-      }),
-    );
-    assert.isFalse(
-      OtelEnvironment.isRelayTracingEnabled({
-        OTEL_SDK_DISABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "true",
-      }),
-    );
-  });
-
-  it.effect("product opt-out beats SDK enable without disabling user-configured tracing", () =>
+  it.effect("keeps user-configured OTLP tracing working", () =>
     Effect.gen(function* () {
       const env = {
-        T3CODE_TELEMETRY_ENABLED: "false",
-        T3CODE_OTEL_SDK_DISABLED: "false",
-        OTEL_SDK_DISABLED: "true",
+        T3CODE_TELEMETRY_ENABLED: "true",
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://user.example.test/v1/traces",
       };
       assert.isFalse(OtelEnvironment.isRelayTracingEnabled(env));
@@ -273,4 +264,21 @@ describe("isRelayTracingEnabled", () => {
       );
     }),
   );
+});
+
+describe("resolveTelemetryStatus", () => {
+  it("stays locked at Off whatever the choice, environment or policy says", () => {
+    for (const input of [
+      { env: {} },
+      { env: {}, configuredTier: "full" as const },
+      { env: { T3CODE_TELEMETRY_TIER: "full" }, configuredTier: "full" as const },
+      { env: { T3CODE_TELEMETRY_ENABLED: "true", DO_NOT_TRACK: "0" } },
+      { env: {}, configuredTier: "full" as const, deniedByPolicy: "Acme" },
+    ]) {
+      const status = OtelEnvironment.resolveTelemetryStatus(input);
+      assert.strictEqual(status.effectiveTier, "off");
+      assert.strictEqual(status.configuredTier, "off");
+      assert.strictEqual(status.lockedBy, "environment");
+    }
+  });
 });

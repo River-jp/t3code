@@ -1,5 +1,11 @@
 import * as Schema from "effect/Schema";
-import { GitRefName, PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  GitRefName,
+  NonBlankString,
+  PositiveInt,
+  ProjectId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { VcsDriverKind } from "./vcs.ts";
 
 /** Accept unknown hosts so clients can fall back to generic presentation. */
@@ -59,10 +65,18 @@ export const SourceControlRepositoryInfo = Schema.Struct({
 });
 export type SourceControlRepositoryInfo = typeof SourceControlRepositoryInfo.Type;
 
+/** A `gh` login on one host, chosen to read and clone a repository as instead of the active account. */
+export const SourceControlGitHubAccountChoice = Schema.Struct({
+  host: TrimmedNonEmptyString.check(Schema.isMaxLength(255)),
+  login: TrimmedNonEmptyString.check(Schema.isMaxLength(100)),
+});
+export type SourceControlGitHubAccountChoice = typeof SourceControlGitHubAccountChoice.Type;
+
 export const SourceControlRepositoryLookupInput = Schema.Struct({
   provider: SourceControlProviderKind,
   repository: TrimmedNonEmptyString,
-  cwd: Schema.optional(TrimmedNonEmptyString),
+  cwd: Schema.optional(NonBlankString),
+  githubAccount: Schema.optionalKey(SourceControlGitHubAccountChoice),
 });
 export type SourceControlRepositoryLookupInput = typeof SourceControlRepositoryLookupInput.Type;
 
@@ -72,6 +86,7 @@ export const SourceControlCloneRepositoryInput = Schema.Struct({
   remoteUrl: Schema.optional(TrimmedNonEmptyString),
   destinationPath: TrimmedNonEmptyString,
   protocol: Schema.optional(SourceControlCloneProtocol),
+  githubAccount: Schema.optionalKey(SourceControlGitHubAccountChoice),
 });
 export type SourceControlCloneRepositoryInput = typeof SourceControlCloneRepositoryInput.Type;
 
@@ -83,14 +98,26 @@ export const SourceControlCloneRepositoryResult = Schema.Struct({
 export type SourceControlCloneRepositoryResult = typeof SourceControlCloneRepositoryResult.Type;
 
 export const SourceControlPublishRepositoryInput = Schema.Struct({
-  cwd: TrimmedNonEmptyString,
+  cwd: NonBlankString,
   provider: SourceControlProviderKind,
   repository: TrimmedNonEmptyString,
   visibility: SourceControlRepositoryVisibility,
+  expectedHost: Schema.optionalKey(TrimmedNonEmptyString),
   remoteName: Schema.optional(TrimmedNonEmptyString),
   protocol: Schema.optional(SourceControlCloneProtocol),
 });
 export type SourceControlPublishRepositoryInput = typeof SourceControlPublishRepositoryInput.Type;
+
+export const SourceControlPublishHostInput = Schema.Struct({
+  cwd: NonBlankString,
+  provider: SourceControlProviderKind,
+});
+export type SourceControlPublishHostInput = typeof SourceControlPublishHostInput.Type;
+
+export const SourceControlPublishHostResult = Schema.Struct({
+  host: Schema.NullOr(TrimmedNonEmptyString),
+});
+export type SourceControlPublishHostResult = typeof SourceControlPublishHostResult.Type;
 
 export const SourceControlPublishStatus = Schema.Literals(["pushed", "remote_added"]);
 export type SourceControlPublishStatus = typeof SourceControlPublishStatus.Type;
@@ -132,6 +159,8 @@ export const SourceControlProviderAuth = Schema.Struct({
       }),
     ),
   ),
+  /** The server accepts `githubAccount` on lookup and clone; older servers ignore it and use the default account. */
+  cloneWithAccount: Schema.optionalKey(Schema.Boolean),
 });
 export type SourceControlProviderAuth = typeof SourceControlProviderAuth.Type;
 
@@ -175,6 +204,8 @@ export const SourceControlFailureReason = Schema.Literals([
   "not-found",
   "unreachable",
   "invalid",
+  // Publishing would create the repository as an account other than the checkout's own.
+  "project-account-conflict",
 ]);
 export type SourceControlFailureReason = typeof SourceControlFailureReason.Type;
 
@@ -267,10 +298,65 @@ export class SourceControlRepositoryError extends Schema.TaggedError<SourceContr
     provider: SourceControlProviderKind,
     operation: Schema.String,
     detail: Schema.String,
+    reason: Schema.optional(SourceControlFailureReason),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {
     return `Source control repository operation ${this.operation} failed for ${this.provider}: ${this.detail}`;
+  }
+}
+
+export const ProjectGitHubAccountInput = Schema.Struct({ projectId: ProjectId });
+export type ProjectGitHubAccountInput = typeof ProjectGitHubAccountInput.Type;
+
+export const ProjectGitHubAccountSetInput = Schema.Struct({
+  projectId: ProjectId,
+  /** Null drops the project's own choice, so it follows the host's account again. */
+  account: Schema.NullOr(Schema.String),
+});
+export type ProjectGitHubAccountSetInput = typeof ProjectGitHubAccountSetInput.Type;
+
+export const ProjectGitHubAccountCandidate = Schema.Struct({
+  account: Schema.String,
+  active: Schema.Boolean,
+});
+export type ProjectGitHubAccountCandidate = typeof ProjectGitHubAccountCandidate.Type;
+
+/**
+ * The GitHub account a project's checkout reads as. `host` is null where no account can be
+ * chosen: a remote on another forge, a scratch project, a folder that is not a repository's root.
+ * A repository with no remote at all gets the default GitHub host, so the account can be chosen
+ * before the first push.
+ */
+export const ProjectGitHubAccountResult = Schema.Struct({
+  host: Schema.NullOr(Schema.String),
+  /** False for a repository that has no remote yet; the account applies once it has a GitHub one. */
+  hasRemote: Schema.Boolean,
+  account: Schema.NullOr(Schema.String),
+  /** False when `account` is saved but `gh` no longer holds a login for it. */
+  accountSignedIn: Schema.Boolean,
+  candidates: Schema.Array(ProjectGitHubAccountCandidate),
+});
+export type ProjectGitHubAccountResult = typeof ProjectGitHubAccountResult.Type;
+
+export class ProjectGitHubAccountError extends Schema.TaggedError<ProjectGitHubAccountError>()(
+  "ProjectGitHubAccountError",
+  {
+    operation: Schema.Literals(["get", "set"]),
+    reason: Schema.Literals([
+      "project-not-found",
+      "unreadable",
+      "invalid-value",
+      "not-a-candidate",
+      "no-account-choice",
+      "failed",
+    ]),
+    detail: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return this.detail;
   }
 }

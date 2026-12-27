@@ -1,4 +1,5 @@
-import { ServerSettings, SourceControlProviderKind } from "@t3tools/contracts";
+import { ServerSettings } from "@t3tools/contracts/settings";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -14,6 +15,7 @@ import * as SourceControlHost from "@t3tools/source-control-core/server/SourceCo
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
 import * as GitHubRest from "./GitHubRest.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
 import * as GitHubSourceControlProvider from "./GitHubSourceControlProvider.ts";
 
 const unknownContext = (baseUrl: string) => ({
@@ -183,4 +185,33 @@ it.effect.each([
     );
     assert.include(Option.getOrThrow(item.auth.detail), scenario.detail);
   }),
+);
+
+it.effect(
+  "judges a custom-host remote by the host's credential even inside a project's account",
+  () =>
+    Effect.gen(function* () {
+      const seen: Array<string | null> = [];
+      const discovery = yield* makeDiscovery((host) =>
+        Effect.service(ProjectGitHubAccount.ProjectGitHubAccount).pipe(
+          Effect.map((state) => {
+            seen.push(ProjectGitHubAccount.effectiveAccount(state));
+            return { token: Redacted.make("token"), fingerprint: `${host}:fingerprint` };
+          }),
+        ),
+      );
+      if (discovery.type !== "managed-cli") return assert.fail("expected a managed CLI");
+      yield* discovery
+        .refineUnknownRemote({
+          cwd: "/repo",
+          context: unknownContext("https://code.example.test"),
+        })
+        .pipe(
+          Effect.provideService(ProjectGitHubAccount.ProjectGitHubAccount, {
+            _tag: "Resolved",
+            account: "x",
+          }),
+        );
+      assert.deepStrictEqual(seen, [null]);
+    }),
 );

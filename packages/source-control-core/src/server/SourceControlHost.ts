@@ -1,14 +1,18 @@
 import type {
   GitCommandError,
+  VcsSwitchRefInput,
+  VcsSwitchRefResult,
+} from "@t3tools/contracts/git";
+import type {
   ServerSettings,
   ServerSettingsError,
   ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
+import type {
   VcsError,
   VcsListRemotesResult,
   VcsProcessExitFailureKind,
-  VcsSwitchRefInput,
-  VcsSwitchRefResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/vcs";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -62,6 +66,11 @@ export interface SourceControlGitRemoteBranch {
   readonly remoteBranch: string;
 }
 
+export type WorkTreeProbe =
+  | { readonly _tag: "Missing" }
+  | { readonly _tag: "NotRepository" }
+  | { readonly _tag: "Repository"; readonly atRoot: boolean };
+
 export class SourceControlHost extends Context.Service<
   SourceControlHost,
   {
@@ -78,6 +87,7 @@ export class SourceControlHost extends Context.Service<
       /** For credentials the host obtains itself, such as a sign-in it refreshes. */
       readonly update: (
         patch: ServerSettingsPatch,
+        guard?: (current: ServerSettings) => boolean,
       ) => Effect.Effect<ServerSettings, ServerSettingsError>;
     };
     readonly process: {
@@ -105,6 +115,13 @@ export class SourceControlHost extends Context.Service<
         cwd: string,
         key: string,
       ) => Effect.Effect<string | null, GitCommandError>;
+      /** Reads only the repository's own config. Null when the key is unset; any other failure errors. */
+      readonly readLocalConfigValue: (
+        cwd: string,
+        key: string,
+      ) => Effect.Effect<string | null, GitCommandError>;
+      /** Distinguishes a path that is gone, a folder that is not a work tree, and one that could not be read. */
+      readonly probeWorkTree: (cwd: string) => Effect.Effect<WorkTreeProbe, GitCommandError>;
       readonly resolvePrimaryRemoteName: (cwd: string) => Effect.Effect<string, GitCommandError>;
       readonly ensureRemote: (input: {
         readonly cwd: string;
@@ -134,6 +151,15 @@ export class SourceControlHost extends Context.Service<
         readonly cwd: string;
         readonly key: string;
         readonly value: string;
+      }) => Effect.Effect<void, GitCommandError>;
+      readonly writeLocalConfigValue: (input: {
+        readonly cwd: string;
+        readonly key: string;
+        readonly value: string;
+      }) => Effect.Effect<void, GitCommandError>;
+      readonly unsetLocalConfigValue: (input: {
+        readonly cwd: string;
+        readonly key: string;
       }) => Effect.Effect<void, GitCommandError>;
       readonly switchRef: (
         input: VcsSwitchRefInput,

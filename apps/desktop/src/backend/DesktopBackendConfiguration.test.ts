@@ -16,7 +16,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
@@ -227,7 +227,78 @@ const withPackagedWslHarness = <A, E, R>(
     );
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
 
+describe("resolveServerMaxOldSpaceSizeMb", () => {
+  const resolve = (value: string | undefined) =>
+    DesktopBackendConfiguration.resolveServerMaxOldSpaceSizeMb(
+      value === undefined ? {} : { T3CODE_SERVER_MAX_OLD_SPACE_SIZE_MB: value },
+    );
+
+  it("defaults to 768 MB", () => {
+    assert.equal(resolve(undefined), 768);
+    assert.equal(resolve(""), 768);
+    assert.equal(resolve("   "), 768);
+  });
+
+  it("accepts a custom override", () => {
+    assert.equal(resolve("1024"), 1024);
+    assert.equal(resolve(" 2048 "), 2048);
+  });
+
+  it("clamps to the supported range", () => {
+    assert.equal(resolve("128"), 256);
+    assert.equal(resolve("1"), 256);
+    assert.equal(resolve("8192"), 4096);
+  });
+
+  it("disables the cap for off-like values", () => {
+    for (const value of ["0", "default", "off", "disabled", "none", " OFF ", "Default"]) {
+      assert.isUndefined(resolve(value), value);
+    }
+  });
+
+  it("falls back to the default for invalid input", () => {
+    for (const value of ["abc", "-5", "12.5", "1e3", "768MB"]) {
+      assert.equal(resolve(value), 768, value);
+    }
+  });
+});
+
 describe("DesktopBackendConfiguration", () => {
+  it.effect("resolvePrimary applies the heap cap override before --require", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const config = yield* configuration.resolvePrimary;
+        assert.deepEqual(config.args.slice(0, 3), [
+          "--max-old-space-size=1024",
+          "--require",
+          environment.compileCachePath,
+        ]);
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_SERVER_MAX_OLD_SPACE_SIZE_MB: "1024",
+        }),
+      ),
+    ),
+  );
+
+  it.effect("resolvePrimary omits the heap cap when disabled", () =>
+    withHarness(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        const config = yield* configuration.resolvePrimary;
+        assert.isFalse(config.args.some((arg) => arg.startsWith("--max-old-space-size")));
+        assert.deepEqual(config.args.slice(0, 2), ["--require", environment.compileCachePath]);
+      }).pipe(
+        Effect.provideService(HostProcess.Environment, {
+          T3CODE_SERVER_MAX_OLD_SPACE_SIZE_MB: "off",
+        }),
+      ),
+    ),
+  );
+
   it.effect("resolvePrimary produces a stable scoped bootstrap token", () =>
     withHarness(
       Effect.gen(function* () {
@@ -238,11 +309,13 @@ describe("DesktopBackendConfiguration", () => {
         const second = yield* configuration.resolvePrimary;
 
         assert.equal(first.executablePath, process.execPath);
-        assert.deepEqual(first.args.slice(0, 3), [
+        assert.deepEqual(first.args.slice(0, 4), [
+          "--max-old-space-size=768",
           "--require",
           environment.compileCachePath,
           environment.backendEntryPath,
         ]);
+        assert.isUndefined(first.env.NODE_OPTIONS);
         assert.equal(first.entryPath, environment.backendEntryPath);
         assert.equal(first.cwd, environment.backendCwd);
         assert.equal(first.captureOutput, true);
@@ -277,6 +350,39 @@ describe("DesktopBackendConfiguration", () => {
         );
       }),
     ),
+  );
+
+  it.effect("resolvePrimary keeps the app's Windows health detector out of the backend", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-desktop-backend-config-test-",
+      });
+      const hostEnv = { __COMPAT_LAYER: "DetectorsAppHealth" };
+
+      const config = yield* Effect.gen(function* () {
+        const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+        return yield* configuration.resolvePrimary;
+      }).pipe(
+        Effect.provide(
+          layerBackendConfiguration().pipe(
+            Layer.provideMerge(layerServerExposure),
+            Layer.provideMerge(DesktopAppSettings.layerTest()),
+            Layer.provideMerge(DesktopWslEnvironment.layerTest()),
+            Layer.provideMerge(DesktopWslServerTree.layerTest()),
+            Layer.provideMerge(layerEnvironment(baseDir, { platform: "win32" })),
+          ),
+        ),
+        Effect.provideService(HostProcess.Environment, hostEnv),
+        Effect.provideService(HostProcess.Platform, "win32"),
+      );
+
+      const backendEnv: Record<string, string | undefined> = {
+        ...(config.extendEnv ? hostEnv : {}),
+        ...config.env,
+      };
+      assert.isUndefined(backendEnv.__COMPAT_LAYER);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
   it.effect("resolveWsl pins a default-tracking run to the concrete default distro", () =>
@@ -339,6 +445,7 @@ describe("DesktopBackendConfiguration", () => {
 
       assert.equal(config.runningDistro, "Ubuntu");
       assert.deepEqual(config.args.slice(0, 5), ["-d", "Ubuntu", "--cd", "~", "--exec"]);
+      assert.isFalse(config.args.some((arg) => arg.startsWith("--max-old-space-size")));
       assert.deepEqual(observedDistros, ["Ubuntu", "Ubuntu", "Ubuntu"]);
       assert.isTrue(Option.isNone(config.preflightFailure));
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
@@ -409,6 +516,8 @@ describe("DesktopBackendConfiguration", () => {
             "~",
             "--exec",
             "env",
+            "-u",
+            "SHELL",
             `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${resolvedPath}`,
             `T3CODE_HOME=${t3Home}`,
             `${linuxAppRoot}/t3`,
@@ -495,6 +604,33 @@ describe("DesktopBackendConfiguration", () => {
           assert.include(config.args, `${mountedAppRoot}/apps/server/dist/bin.mjs`);
           assert.isUndefined(config.wslRuntimeId);
           assert.isTrue(Option.isNone(config.preflightFailure));
+        }),
+    );
+  });
+
+  it.effect("resolveWsl runs no wsl.exe once WSL is uninstalled while Desktop is open", () => {
+    const wslLaunches: Array<string> = [];
+    return withPackagedWslHarness(
+      {
+        archiveHash: "c".repeat(64),
+        wsl: () => ({
+          recheckAvailability: () => false,
+          windowsToWslPath: () => {
+            wslLaunches.push("wslpath");
+            return Option.some("/mnt/c/app");
+          },
+          getDistroIp: () => {
+            wslLaunches.push("hostname -I");
+            return Option.some("172.27.0.99");
+          },
+        }),
+      },
+      () =>
+        Effect.gen(function* () {
+          const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
+          const config = yield* configuration.resolveWsl({ port: 5000, distro: null });
+          assert.isTrue(Option.isSome(config.preflightFailure));
+          assert.deepEqual(wslLaunches, []);
         }),
     );
   });

@@ -210,6 +210,7 @@ import {
   McpGatewayServerInput,
   McpGatewaySignOutInput,
   McpGatewayServers,
+  McpGatewayServersInput,
   McpServerIcons,
   McpGatewaySignInCompleteInput,
   McpGatewaySignInStartResult,
@@ -256,6 +257,8 @@ import { PullRequestReviewGuideResult } from "./pullRequestReviewGuide.ts";
 import {
   PullRequestActionInput,
   PullRequestActivity,
+  PullRequestArtifacts,
+  PullRequestArtifactsInput,
   PullRequestChangeBreakdown,
   PullRequestCommentInput,
   PullRequestCommentUpdateInput,
@@ -426,6 +429,10 @@ import {
   ServerProcessResourceHistoryResult,
   ServerSignalProcessInput,
   ServerSignalProcessResult,
+  ServerSetTelemetryTierInput,
+  ServerReportClientErrorInput,
+  ServerTelemetryStatus,
+  TelemetryLockedError,
   ServerUpsertKeybindingInput,
   ServerUpsertKeybindingResult,
 } from "./server.ts";
@@ -442,6 +449,7 @@ import {
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import { WrappedHistory, WrappedReadError } from "./wrapped.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -489,7 +497,21 @@ import {
   ScheduledTaskUpsertInput,
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
-import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
+import {
+  HomeWidgetApplyEditsInput,
+  HomeWidgetApplyEditsResult,
+  HomeWidgetDeleteInput,
+  HomeWidgetDeleteResult,
+  HomeWidgetError,
+  HomeWidgetListInput,
+  HomeWidgetListResult,
+} from "./homeWidget.ts";
+import {
+  SecretRequestAnswerInput,
+  SecretRequestError,
+  SecretStorePastedInput,
+  SecretStorePastedResult,
+} from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
   ProjectCloneActionInput,
@@ -503,6 +525,8 @@ import {
   SourceControlCloneRepositoryInput,
   SourceControlCloneRepositoryResult,
   SourceControlDiscoveryResult,
+  SourceControlPublishHostInput,
+  SourceControlPublishHostResult,
   SourceControlPublishRepositoryInput,
   SourceControlPublishRepositoryResult,
   SourceControlRepositoryError,
@@ -511,6 +535,10 @@ import {
   SourceControlAppAccess,
   SourceControlAppAccessInput,
   SourceControlStarredInput,
+  ProjectGitHubAccountError,
+  ProjectGitHubAccountInput,
+  ProjectGitHubAccountResult,
+  ProjectGitHubAccountSetInput,
   SourceControlSignInError,
   SourceControlSignInInput,
   SourceControlSignInPrompt,
@@ -518,6 +546,50 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import {
+  T3FlowArtifactResult,
+  T3FlowAttentionResult,
+  T3FlowCancelNodeInput,
+  T3FlowCancelNodeResult,
+  T3FlowCancelRunInput,
+  T3FlowCancelRunResult,
+  T3FlowClearCooldownsInput,
+  T3FlowClearCooldownsResult,
+  T3FlowCooldownListResult,
+  T3FlowDaemonStatus,
+  T3FlowError,
+  T3FlowGetArtifactInput,
+  T3FlowGetAttentionInput,
+  T3FlowGetNodeDiffInput,
+  T3FlowGetNodeInput,
+  T3FlowGetRunInput,
+  T3FlowGetSelectorCompareInput,
+  T3FlowGlobalStreamEvent,
+  T3FlowListCooldownsInput,
+  T3FlowListRunsInput,
+  T3FlowListRunsResult,
+  T3FlowListWorkflowsInput,
+  T3FlowNodeDetailResult,
+  T3FlowNodeDiffResult,
+  T3FlowPauseRunInput,
+  T3FlowReopenNodeInput,
+  T3FlowReopenNodeResult,
+  T3FlowResolveApprovalInput,
+  T3FlowResolveApprovalResult,
+  T3FlowResumeRunInput,
+  T3FlowResumeRunResult,
+  T3FlowRunDetailResult,
+  T3FlowRunMutationResult,
+  T3FlowRunStreamEvent,
+  T3FlowSelectorCompareResult,
+  T3FlowStartRunInput,
+  T3FlowStartRunResult,
+  T3FlowStatusInput,
+  T3FlowSubscribeEventsInput,
+  T3FlowSubscribeRunEventsInput,
+  T3FlowUnpauseRunInput,
+  T3FlowWorkflowListResult,
+} from "./t3Flow.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -677,12 +749,15 @@ export const WS_METHODS = {
   serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
+  serverSetTelemetryTier: "server.setTelemetryTier",
+  serverReportClientError: "server.reportClientError",
   serverListTextGeneratorModels: "server.listTextGeneratorModels",
   serverPrepareTriage: "server.prepareTriage",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
+  serverGetWrappedHistory: "server.getWrappedHistory",
 
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
@@ -696,12 +771,16 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
+  homeWidgetsSubscribe: "homeWidgets.subscribe",
+  homeWidgetsDelete: "homeWidgets.delete",
+  homeWidgetsApplyEdits: "homeWidgets.applyEdits",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
   scheduledTasksDelete: "scheduledTasks.delete",
   scheduledTasksRunNow: "scheduledTasks.runNow",
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
+  secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
@@ -722,6 +801,7 @@ export const WS_METHODS = {
   pullRequestsPreview: "pullRequests.preview",
   pullRequestsChecks: "pullRequests.checks",
   pullRequestsActivity: "pullRequests.activity",
+  pullRequestsArtifacts: "pullRequests.artifacts",
   pullRequestsReviewGuide: "pullRequests.reviewGuide",
   pullRequestsGenerateReviewGuide: "pullRequests.generateReviewGuide",
   pullRequestsThreadComments: "pullRequests.threadComments",
@@ -764,8 +844,11 @@ export const WS_METHODS = {
   issueTrackersBindProject: "issueTrackers.bindProject",
 
   sourceControlLookupRepository: "sourceControl.lookupRepository",
+  sourceControlProjectGitHubAccountGet: "sourceControl.projectGitHubAccount.get",
+  sourceControlProjectGitHubAccountSet: "sourceControl.projectGitHubAccount.set",
   sourceControlCloneRepository: "sourceControl.cloneRepository",
   sourceControlPublishRepository: "sourceControl.publishRepository",
+  sourceControlPublishHost: "sourceControl.publishHost",
   sourceControlSignInStart: "sourceControl.signInStart",
   sourceControlSignInWait: "sourceControl.signInWait",
   sourceControlSignInCancel: "sourceControl.signInCancel",
@@ -791,6 +874,28 @@ export const WS_METHODS = {
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
+
+  t3FlowStatus: "t3Flow.status",
+  t3FlowListWorkflows: "t3Flow.listWorkflows",
+  t3FlowListRuns: "t3Flow.listRuns",
+  t3FlowGetRun: "t3Flow.getRun",
+  t3FlowGetNode: "t3Flow.getNode",
+  t3FlowGetNodeDiff: "t3Flow.getNodeDiff",
+  t3FlowGetSelectorCompare: "t3Flow.getSelectorCompare",
+  t3FlowGetArtifact: "t3Flow.getArtifact",
+  t3FlowGetAttention: "t3Flow.getAttention",
+  t3FlowListCooldowns: "t3Flow.listCooldowns",
+  t3FlowSubscribeEvents: "t3Flow.subscribeEvents",
+  t3FlowSubscribeRunEvents: "t3Flow.subscribeRunEvents",
+  t3FlowStartRun: "t3Flow.startRun",
+  t3FlowResumeRun: "t3Flow.resumeRun",
+  t3FlowPauseRun: "t3Flow.pauseRun",
+  t3FlowUnpauseRun: "t3Flow.unpauseRun",
+  t3FlowCancelRun: "t3Flow.cancelRun",
+  t3FlowCancelNode: "t3Flow.cancelNode",
+  t3FlowReopenNode: "t3Flow.reopenNode",
+  t3FlowResolveApproval: "t3Flow.resolveApproval",
+  t3FlowClearCooldowns: "t3Flow.clearCooldowns",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -1049,7 +1154,10 @@ export type ThreadHandoffOption = typeof ThreadHandoffOption.Type;
 
 const WsThreadHandoffOptionsRpc = Rpc.make(WS_METHODS.threadHandoffOptions, {
   payload: Schema.Struct({ threadId: ThreadId }),
-  success: Schema.Struct({ options: Schema.Array(ThreadHandoffOption) }),
+  success: Schema.Struct({
+    options: Schema.Array(ThreadHandoffOption),
+    scratch: Schema.optionalKey(Schema.Boolean),
+  }),
   error: Schema.Union([ThreadHandoffError, EnvironmentAuthorizationError]),
 });
 
@@ -1303,6 +1411,19 @@ const WsServerCheckOtlpEndpointRpc = Rpc.make(WS_METHODS.serverCheckOtlpEndpoint
   error: EnvironmentAuthorizationError,
 });
 
+const WsServerSetTelemetryTierRpc = Rpc.make(WS_METHODS.serverSetTelemetryTier, {
+  payload: ServerSetTelemetryTierInput,
+  success: ServerTelemetryStatus,
+  error: Schema.Union([TelemetryLockedError, ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+/** Answers whether the report was queued; false below Full or when throttled. */
+const WsServerReportClientErrorRpc = Rpc.make(WS_METHODS.serverReportClientError, {
+  payload: ServerReportClientErrorInput,
+  success: Schema.Boolean,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsServerListTextGeneratorModelsRpc = Rpc.make(WS_METHODS.serverListTextGeneratorModels, {
   payload: ListTextGeneratorModelsInput,
   success: ListTextGeneratorModelsResult,
@@ -1325,6 +1446,12 @@ const WsServerRefreshUsageRatesRpc = Rpc.make(WS_METHODS.serverRefreshUsageRates
   payload: Schema.Struct({}),
   success: UsagePricing,
   error: EnvironmentAuthorizationError,
+});
+
+const WsServerGetWrappedHistoryRpc = Rpc.make(WS_METHODS.serverGetWrappedHistory, {
+  payload: Schema.Struct({}),
+  success: WrappedHistory,
+  error: Schema.Union([EnvironmentAuthorizationError, WrappedReadError]),
 });
 
 const WsServerSignalProcessRpc = Rpc.make(WS_METHODS.serverSignalProcess, {
@@ -1427,6 +1554,12 @@ const WsPullRequestsChecksRpc = Rpc.make(WS_METHODS.pullRequestsChecks, {
 const WsPullRequestsActivityRpc = Rpc.make(WS_METHODS.pullRequestsActivity, {
   payload: PullRequestRef,
   success: PullRequestActivity,
+  error: PullRequestRpcError,
+});
+
+const WsPullRequestsArtifactsRpc = Rpc.make(WS_METHODS.pullRequestsArtifacts, {
+  payload: PullRequestArtifactsInput,
+  success: PullRequestArtifacts,
   error: PullRequestRpcError,
 });
 
@@ -1690,6 +1823,24 @@ const WsSourceControlLookupRepositoryRpc = Rpc.make(WS_METHODS.sourceControlLook
   error: Schema.Union([SourceControlRepositoryError, EnvironmentAuthorizationError]),
 });
 
+const WsSourceControlProjectGitHubAccountGetRpc = Rpc.make(
+  WS_METHODS.sourceControlProjectGitHubAccountGet,
+  {
+    payload: ProjectGitHubAccountInput,
+    success: ProjectGitHubAccountResult,
+    error: Schema.Union([ProjectGitHubAccountError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsSourceControlProjectGitHubAccountSetRpc = Rpc.make(
+  WS_METHODS.sourceControlProjectGitHubAccountSet,
+  {
+    payload: ProjectGitHubAccountSetInput,
+    success: ProjectGitHubAccountResult,
+    error: Schema.Union([ProjectGitHubAccountError, EnvironmentAuthorizationError]),
+  },
+);
+
 const WsSourceControlCloneRepositoryRpc = Rpc.make(WS_METHODS.sourceControlCloneRepository, {
   payload: SourceControlCloneRepositoryInput,
   success: SourceControlCloneRepositoryResult,
@@ -1770,6 +1921,12 @@ const WsSubscribeProjectClonesRpc = Rpc.make(WS_METHODS.subscribeProjectClones, 
 const WsSourceControlPublishRepositoryRpc = Rpc.make(WS_METHODS.sourceControlPublishRepository, {
   payload: SourceControlPublishRepositoryInput,
   success: SourceControlPublishRepositoryResult,
+  error: Schema.Union([SourceControlRepositoryError, EnvironmentAuthorizationError]),
+});
+
+const WsSourceControlPublishHostRpc = Rpc.make(WS_METHODS.sourceControlPublishHost, {
+  payload: SourceControlPublishHostInput,
+  success: SourceControlPublishHostResult,
   error: Schema.Union([SourceControlRepositoryError, EnvironmentAuthorizationError]),
 });
 
@@ -1988,7 +2145,7 @@ const WsProviderMcpSignInCompleteRpc = Rpc.make(WS_METHODS.providerMcpSignInComp
 });
 
 const WsMcpGatewayServersRpc = Rpc.make(WS_METHODS.mcpGatewayServers, {
-  payload: Schema.Struct({}),
+  payload: McpGatewayServersInput,
   success: McpGatewayServers,
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
 });
@@ -2540,6 +2697,12 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
     discoveryDeltas: Schema.optional(Schema.Boolean),
     /** Send checkedAt-only provider and usage-limit polls as `checkStampsUpdated`; older clients reject the event type. */
     checkStampDeltas: Schema.optional(Schema.Boolean),
+    /**
+     * Digest from `serverConfigSnapshotDigest` of the `ServerConfig` this client already holds.
+     * When it matches, the server replies with `snapshotUnchanged` instead of resending the
+     * snapshot; older servers ignore it and send the full snapshot.
+     */
+    knownConfigDigest: Schema.optional(TrimmedNonEmptyString),
   }),
   success: ServerConfigStreamEvent,
   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
@@ -2652,6 +2815,25 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
+const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
+  payload: HomeWidgetListInput,
+  success: HomeWidgetListResult,
+  error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsHomeWidgetsDeleteRpc = Rpc.make(WS_METHODS.homeWidgetsDelete, {
+  payload: HomeWidgetDeleteInput,
+  success: HomeWidgetDeleteResult,
+  error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
+});
+
+const WsHomeWidgetsApplyEditsRpc = Rpc.make(WS_METHODS.homeWidgetsApplyEdits, {
+  payload: HomeWidgetApplyEditsInput,
+  success: HomeWidgetApplyEditsResult,
+  error: Schema.Union([HomeWidgetError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2660,6 +2842,12 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
 
 const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   payload: SecretRequestAnswerInput,
+  error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsSecretsStorePastedRpc = Rpc.make(WS_METHODS.secretsStorePasted, {
+  payload: SecretStorePastedInput,
+  success: SecretStorePastedResult,
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
 });
 
@@ -2698,6 +2886,136 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
   success: ResourceTelemetrySnapshot,
   error: EnvironmentAuthorizationError,
   stream: true,
+});
+
+const T3FlowRpcError = Schema.Union([T3FlowError, EnvironmentAuthorizationError]);
+
+const WsT3FlowStatusRpc = Rpc.make(WS_METHODS.t3FlowStatus, {
+  payload: T3FlowStatusInput,
+  success: T3FlowDaemonStatus,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowListWorkflowsRpc = Rpc.make(WS_METHODS.t3FlowListWorkflows, {
+  payload: T3FlowListWorkflowsInput,
+  success: T3FlowWorkflowListResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowListRunsRpc = Rpc.make(WS_METHODS.t3FlowListRuns, {
+  payload: T3FlowListRunsInput,
+  success: T3FlowListRunsResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetRunRpc = Rpc.make(WS_METHODS.t3FlowGetRun, {
+  payload: T3FlowGetRunInput,
+  success: T3FlowRunDetailResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetNodeRpc = Rpc.make(WS_METHODS.t3FlowGetNode, {
+  payload: T3FlowGetNodeInput,
+  success: T3FlowNodeDetailResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetNodeDiffRpc = Rpc.make(WS_METHODS.t3FlowGetNodeDiff, {
+  payload: T3FlowGetNodeDiffInput,
+  success: T3FlowNodeDiffResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetSelectorCompareRpc = Rpc.make(WS_METHODS.t3FlowGetSelectorCompare, {
+  payload: T3FlowGetSelectorCompareInput,
+  success: T3FlowSelectorCompareResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetArtifactRpc = Rpc.make(WS_METHODS.t3FlowGetArtifact, {
+  payload: T3FlowGetArtifactInput,
+  success: T3FlowArtifactResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowGetAttentionRpc = Rpc.make(WS_METHODS.t3FlowGetAttention, {
+  payload: T3FlowGetAttentionInput,
+  success: T3FlowAttentionResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowListCooldownsRpc = Rpc.make(WS_METHODS.t3FlowListCooldowns, {
+  payload: T3FlowListCooldownsInput,
+  success: T3FlowCooldownListResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowSubscribeEventsRpc = Rpc.make(WS_METHODS.t3FlowSubscribeEvents, {
+  payload: T3FlowSubscribeEventsInput,
+  success: T3FlowGlobalStreamEvent,
+  error: T3FlowRpcError,
+  stream: true,
+});
+
+const WsT3FlowSubscribeRunEventsRpc = Rpc.make(WS_METHODS.t3FlowSubscribeRunEvents, {
+  payload: T3FlowSubscribeRunEventsInput,
+  success: T3FlowRunStreamEvent,
+  error: T3FlowRpcError,
+  stream: true,
+});
+
+const WsT3FlowStartRunRpc = Rpc.make(WS_METHODS.t3FlowStartRun, {
+  payload: T3FlowStartRunInput,
+  success: T3FlowStartRunResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowResumeRunRpc = Rpc.make(WS_METHODS.t3FlowResumeRun, {
+  payload: T3FlowResumeRunInput,
+  success: T3FlowResumeRunResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowPauseRunRpc = Rpc.make(WS_METHODS.t3FlowPauseRun, {
+  payload: T3FlowPauseRunInput,
+  success: T3FlowRunMutationResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowUnpauseRunRpc = Rpc.make(WS_METHODS.t3FlowUnpauseRun, {
+  payload: T3FlowUnpauseRunInput,
+  success: T3FlowRunMutationResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowCancelRunRpc = Rpc.make(WS_METHODS.t3FlowCancelRun, {
+  payload: T3FlowCancelRunInput,
+  success: T3FlowCancelRunResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowCancelNodeRpc = Rpc.make(WS_METHODS.t3FlowCancelNode, {
+  payload: T3FlowCancelNodeInput,
+  success: T3FlowCancelNodeResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowReopenNodeRpc = Rpc.make(WS_METHODS.t3FlowReopenNode, {
+  payload: T3FlowReopenNodeInput,
+  success: T3FlowReopenNodeResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowResolveApprovalRpc = Rpc.make(WS_METHODS.t3FlowResolveApproval, {
+  payload: T3FlowResolveApprovalInput,
+  success: T3FlowResolveApprovalResult,
+  error: T3FlowRpcError,
+});
+
+const WsT3FlowClearCooldownsRpc = Rpc.make(WS_METHODS.t3FlowClearCooldowns, {
+  payload: T3FlowClearCooldownsInput,
+  success: T3FlowClearCooldownsResult,
+  error: T3FlowRpcError,
 });
 
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
@@ -2790,10 +3108,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,
   WsServerCheckOtlpEndpointRpc,
+  WsServerSetTelemetryTierRpc,
+  WsServerReportClientErrorRpc,
   WsServerListTextGeneratorModelsRpc,
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
+  WsServerGetWrappedHistoryRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
@@ -2806,12 +3127,16 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsScheduledTasksSubscribeRpc,
+  WsHomeWidgetsSubscribeRpc,
+  WsHomeWidgetsDeleteRpc,
+  WsHomeWidgetsApplyEditsRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
   WsScheduledTasksDeleteRpc,
   WsScheduledTasksRunNowRpc,
   WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
+  WsSecretsStorePastedRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
@@ -2830,6 +3155,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsPullRequestsPreviewRpc,
   WsPullRequestsChecksRpc,
   WsPullRequestsActivityRpc,
+  WsPullRequestsArtifactsRpc,
   WsPullRequestsReviewGuideRpc,
   WsPullRequestsGenerateReviewGuideRpc,
   WsPullRequestsThreadCommentsRpc,
@@ -2854,8 +3180,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsPullRequestsLabelCandidatesRpc,
   WsPullRequestsSetLabelsRpc,
   WsSourceControlLookupRepositoryRpc,
+  WsSourceControlProjectGitHubAccountGetRpc,
+  WsSourceControlProjectGitHubAccountSetRpc,
   WsSourceControlCloneRepositoryRpc,
   WsSourceControlPublishRepositoryRpc,
+  WsSourceControlPublishHostRpc,
   WsSourceControlSignInStartRpc,
   WsSourceControlSignInWaitRpc,
   WsSourceControlSignInCancelRpc,
@@ -2981,4 +3310,25 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
+  WsT3FlowStatusRpc,
+  WsT3FlowListWorkflowsRpc,
+  WsT3FlowListRunsRpc,
+  WsT3FlowGetRunRpc,
+  WsT3FlowGetNodeRpc,
+  WsT3FlowGetNodeDiffRpc,
+  WsT3FlowGetSelectorCompareRpc,
+  WsT3FlowGetArtifactRpc,
+  WsT3FlowGetAttentionRpc,
+  WsT3FlowListCooldownsRpc,
+  WsT3FlowSubscribeEventsRpc,
+  WsT3FlowSubscribeRunEventsRpc,
+  WsT3FlowStartRunRpc,
+  WsT3FlowResumeRunRpc,
+  WsT3FlowPauseRunRpc,
+  WsT3FlowUnpauseRunRpc,
+  WsT3FlowCancelRunRpc,
+  WsT3FlowCancelNodeRpc,
+  WsT3FlowReopenNodeRpc,
+  WsT3FlowResolveApprovalRpc,
+  WsT3FlowClearCooldownsRpc,
 ).middleware(RpcScopeAuthorization);

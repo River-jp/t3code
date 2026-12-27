@@ -1,6 +1,7 @@
 import type { AgentMessage, InteractionUpdate, RunResult, SteerAckOutcome } from "@cursor/sdk";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { AgentScope } from "@t3tools/shared/AgentScope";
+import { applyChildCliZeroTelemetryEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { trackAgentProcess, AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -56,6 +57,7 @@ interface ActiveWorkerRun {
   readonly queue: Queue.Queue<RunQueueItem>;
   readonly waitDeferred: Deferred.Deferred<RunResult, CursorAgentSdk.CursorAgentSdkRunnerError>;
   readonly onStartupPhase: ((phase: string) => Effect.Effect<void>) | undefined;
+  readonly promptReady: Deferred.Deferred<void>;
   doneEnqueued: boolean;
 }
 
@@ -134,6 +136,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const agentScope = yield* AgentScope;
     const hostEnvironment = yield* HostProcess.Environment;
+    const hostPlatform = yield* HostProcess.Platform;
     const runnerContext = yield* Effect.context<never>();
     const activeCleanups = new Set<Effect.Effect<void>>();
 
@@ -169,11 +172,14 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
           Effect.onError(() => teardownScope()),
           Effect.mapError((cause) => toRunnerError("worker.launch", cause)),
         );
-        const env: NodeJS.ProcessEnv = {
-          ...hostEnvironment,
-          ...launch.env,
-          ELECTRON_RUN_AS_NODE: "1",
-        };
+        const env: NodeJS.ProcessEnv = applyChildCliZeroTelemetryEnvironment(
+          {
+            ...hostEnvironment,
+            ...launch.env,
+            ELECTRON_RUN_AS_NODE: "1",
+          },
+          hostPlatform === "win32",
+        );
         const wrapped = yield* agentScope.wrap({
           command: launch.command,
           args: launch.args,
@@ -210,6 +216,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
           Effect.mapError((cause) => toRunnerError("worker.spawn", cause)),
         );
 
+        yield* trackAgentProcess(agentScope, workerScope, handle.pid, "cursor");
         if (wrapped.unit !== undefined) yield* agentScope.hold(wrapped.unit, handle.pid);
         if (launch.registerProcess !== undefined) {
           const unregister = yield* Effect.try({
@@ -367,6 +374,12 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
               }
               return Effect.void;
             }
+            case "promptReady": {
+              const run = activeRuns.get(parsed.sendId);
+              return run === undefined
+                ? Effect.void
+                : Deferred.succeed(run.promptReady, undefined).pipe(Effect.asVoid);
+            }
             case "startupPhase":
               return activeRuns.get(parsed.sendId)?.onStartupPhase?.(parsed.phase) ?? Effect.void;
             case "runDone": {
@@ -412,18 +425,14 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
                         shellId: id,
                       }),
                       "shell.stop",
-                    ).pipe(
-                      Effect.ignore,
-                      Effect.ensuring(
-                        Effect.sync(() => {
-                          if (pendingShellStops.get(key) === stopFiber) {
-                            pendingShellStops.delete(key);
-                          }
-                        }),
-                      ),
-                    ),
+                    ).pipe(Effect.ignore),
                   );
                   pendingShellStops.set(key, stopFiber);
+                  stopFiber.addObserver(() => {
+                    if (pendingShellStops.get(key) === stopFiber) {
+                      pendingShellStops.delete(key);
+                    }
+                  });
                 };
                 Queue.offerUnsafe(sessionState.queue, {
                   type: "started",
@@ -625,6 +634,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
             queue,
             waitDeferred,
             onStartupPhase,
+            promptReady: yield* Deferred.make<void>(),
             doneEnqueued: false,
           };
           activeRuns.set(sendId, state);
@@ -895,8 +905,24 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
               let acknowledged = false;
               let rejectedByWorker = false;
               let runHandedOff = false;
+              const { onPromptReady } = sendInput;
+              // Fails the send, or never ends: only the worker's answer says the run started.
+              const confirmPrompt =
+                onPromptReady === undefined
+                  ? Effect.never
+                  : Deferred.await(runState.promptReady).pipe(
+                      Effect.andThen(onPromptReady),
+                      Effect.andThen(
+                        worker.request(
+                          (id) => ({ id, type: "confirmPrompt", sendId }),
+                          "run.start",
+                        ),
+                      ),
+                      Effect.mapError((cause) => toRunnerError("run.start", cause)),
+                      Effect.andThen(Effect.never),
+                    );
               return yield* Effect.gen(function* () {
-                const started = (yield* worker.requestWithId(
+                const request = worker.requestWithId(
                   sendId,
                   {
                     id: sendId,
@@ -911,6 +937,7 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
                     ...(sendInput.onBackgroundShell === undefined
                       ? {}
                       : { listenBackgroundShells: true }),
+                    ...(onPromptReady === undefined ? {} : { confirmPrompt: true }),
                   },
                   sendInput.resume === true ? "run.resume" : "run.start",
                   {
@@ -921,7 +948,13 @@ export const makeCursorAgentSdkProcessRunner = Effect.fn("makeCursorAgentSdkProc
                       rejectedByWorker = true;
                     },
                   },
-                )) as { readonly runId: string; readonly agentId: string };
+                );
+                const started = (yield* onPromptReady === undefined
+                  ? request
+                  : Effect.raceFirst(request, confirmPrompt)) as {
+                  readonly runId: string;
+                  readonly agentId: string;
+                };
                 acknowledged = true;
 
                 const { runId } = started;

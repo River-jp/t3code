@@ -82,6 +82,30 @@ describe("check:changed", () => {
       }),
   );
 
+  it("runs the zero-telemetry source guard for every file it reads", () => {
+    const root = NodePath.resolve(import.meta.dirname, "..");
+    const guard = NodeFS.readFileSync(
+      NodePath.join(root, "apps/server/src/telemetry/noEgress.test.ts"),
+      "utf8",
+    );
+    const files = [...guard.matchAll(/"((?:apps|packages)\/[^"]+\.ts)"/g)].map(
+      (match) => match[1]!,
+    );
+    assert.isAbove(files.length, 5);
+    const packages = readWorkspace();
+    assert.deepStrictEqual(
+      files.filter((file) => !decide([file], packages, false).outputs.test_server),
+      [],
+    );
+    const ci = NodeFS.readFileSync(NodePath.join(root, ".github/workflows/ci.yml"), "utf8");
+    assert.deepStrictEqual(
+      files.filter(
+        (file) => /^apps\/(?!server\/)/.test(file) && !ci.includes(`            /${file}\n`),
+      ),
+      [],
+    );
+  });
+
   it("opens the built desktop app only for startup, settlement, and sidebar changes", () => {
     const packages = readWorkspace();
     const launches = (file: string) => decide([file], packages, false).outputs.desktop_launch;
@@ -265,6 +289,21 @@ function launcherFixture() {
     },
   };
 }
+
+it("invalidates cached checks for same-size tracked binary edits", () => {
+  using project = launcherFixture();
+  const run = () => {
+    const result = project.run("", ["--compact"]);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    return result.stdout;
+  };
+
+  project.write(project.source, "a\0b");
+  expect(run()).toContain("cache: updated");
+  expect(run()).toContain("cache: hit");
+  project.write(project.source, "a\0c");
+  expect(run()).toContain("cache: updated");
+});
 
 it("checks changed source paths through the Windows launcher", () => {
   using project = launcherFixture();

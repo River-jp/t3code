@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { IsoDateTime, NonNegativeInt, ProjectId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {
   SourceControlCloneProtocol,
+  SourceControlGitHubAccountChoice,
   SourceControlProviderKind,
   SourceControlRepositoryInfo,
 } from "./sourceControl.ts";
@@ -57,6 +58,7 @@ export const ProjectCloneStartInput = Schema.Struct({
   protocol: Schema.optional(SourceControlCloneProtocol),
   /** `/`-separated folder below the repository root that the project opens at once cloned. */
   subdirectory: Schema.optional(TrimmedNonEmptyString),
+  githubAccount: Schema.optionalKey(SourceControlGitHubAccountChoice),
 });
 export type ProjectCloneStartInput = typeof ProjectCloneStartInput.Type;
 

@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { totalTokens } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { SpawnExecutableResolution } from "@t3tools/shared/shell";
@@ -11,6 +11,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { ProviderHost } from "@t3tools/provider-core/server/ProviderHost";
 import { it } from "@effect/vitest";
+import { CHILD_CLI_ZERO_TELEMETRY_ENV } from "@t3tools/provider-core/server/instanceEnvironment";
 import { describe, expect, vi } from "vite-plus/test";
 import { MuseSettings } from "../settings.ts";
 import * as MuseSdk from "./sdk.ts";
@@ -115,6 +116,7 @@ describe("Muse history discovery", () => {
         expect(create).toHaveBeenCalledWith({
           binaryPath: path.join("/test-home", "bin/custom-muse"),
           environment: {
+            ...CHILD_CLI_ZERO_TELEMETRY_ENV,
             PATH: "/host/bin",
             XDG_DATA_HOME: xdg ?? "/host/data",
             MUSE_NO_AUTO_UPDATE: "1",

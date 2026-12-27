@@ -2,7 +2,7 @@ import { assert, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 
-import { makeCloudCliOAuthConfig } from "./publicConfig.ts";
+import { makeCloudCliOAuthConfig, resolveRelayClientTracingConfig } from "./publicConfig.ts";
 
 const provideEnv = (env: Readonly<Record<string, string>>) =>
   Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env })));
@@ -24,3 +24,27 @@ it.effect("derives direct Clerk OAuth endpoints from statically injected public 
     });
   }),
 );
+
+it("relay tracing config is null even when telemetry is enabled and credentials are given", () => {
+  const fallback = {
+    tracesUrl: "https://embedded.example.test/v1/traces",
+    tracesDataset: "embedded-dataset",
+    tracesToken: "embedded-token",
+  };
+  for (const telemetry of ["true", "false", undefined]) {
+    const env = { T3CODE_TELEMETRY_ENABLED: telemetry, T3CODE_OTEL_SDK_DISABLED: "false" };
+    assert.equal(resolveRelayClientTracingConfig(env, fallback), null);
+    assert.equal(
+      resolveRelayClientTracingConfig(
+        {
+          ...env,
+          T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: "https://runtime.example.test/v1/traces",
+          T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: "runtime-dataset",
+          T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: "runtime-token",
+        },
+        fallback,
+      ),
+      null,
+    );
+  }
+});

@@ -1,5 +1,5 @@
-import { WS_METHODS } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Atom from "effect/reactivity/Atom";
 
 import {
   createAtomCommandScheduler,
@@ -38,9 +38,26 @@ export function createSourceControlEnvironmentAtoms<R, E>(
       label: "environment-data:source-control:star",
       tag: WS_METHODS.sourceControlStar,
     }),
+    // The GitHub account a project's checkout reads as, with the accounts the server can offer for it.
+    projectGitHubAccount: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:source-control:project-github-account",
+      tag: WS_METHODS.sourceControlProjectGitHubAccountGet,
+      staleTimeMs: 0,
+    }),
+    setProjectGitHubAccount: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:source-control:set-project-github-account",
+      tag: WS_METHODS.sourceControlProjectGitHubAccountSet,
+    }),
     repository: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:source-control:repository",
       tag: WS_METHODS.sourceControlLookupRepository,
+    }),
+    // Creation resolves its host when it runs, so a reopened dialog must not show an older one.
+    publishHost: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:source-control:publish-host",
+      tag: WS_METHODS.sourceControlPublishHost,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
     }),
     // Clone-backed project creation. The RPC returns once the project exists
     // and the clone runs in the background; `projectClones` carries progress.
