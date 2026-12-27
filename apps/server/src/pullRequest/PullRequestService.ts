@@ -1530,6 +1530,12 @@ const make = Effect.gen(function* () {
         // the account of whichever checkout happens to be found.
         const requesterAccount =
           ref[refAccount] !== undefined ? ref[refAccount] : (own?.gitHubAccount ?? null);
+        // A multi-repository project's own folder is no checkout, so a read or write run there
+        // would lose the account: run it in the checkout that has it.
+        const requesterCheckout = supported.find(
+          (candidate) =>
+            candidate.accountError === null && candidate.gitHubAccount === requesterAccount,
+        )?.project;
         const repository = ref.repository.trim();
         const host = ref.host?.trim().toLowerCase();
         const match = supported.find(
@@ -1595,8 +1601,8 @@ const make = Effect.gen(function* () {
                   );
                   if (Option.isSome(selected)) {
                     return yield* withCredentialScope({
-                      cursorKey: listCursorKey(host, repository),
-                      project: selected.value,
+                      cursorKey: listCursorKey(host, repository, requesterAccount),
+                      project: requesterCheckout ?? selected.value,
                       api: withRateLimitBackoff(api, host, rateLimits),
                       kind: publicHost.kind,
                       repository,

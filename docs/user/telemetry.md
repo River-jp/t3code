@@ -112,9 +112,9 @@ We use these IDs to find your usage events. Mobile crash reports, connection tra
 
 ## Agent feedback
 
-Ask your agent to report a T3 Code bug or missing capability to the T3 team. Choose how reports are sent in **Settings → Maintenance → Agent feedback**.
+Ask your agent to report a T3 Code bug or missing capability to the T3 team. In the upstream app, choose how reports are sent in **Settings → Maintenance → Agent feedback**. The River-jp fork hides this setting and keeps feedback **Off**, because it can send no report.
 
-- **When I ask** (the upstream default; this fork starts at **Off**) shows you a report when you ask for one. Nothing is sent until you approve it.
+- **When I ask** (the upstream default) shows you a report when you ask for one. Nothing is sent until you approve it.
 - **Off** disables feedback tools and `t3 feedback`.
 - **Automatic** also lets agents report T3 Code problems on their own. These reports can include the problem kind, tool or command name, error code, provider, and model. They exclude report and conversation text. This mode enables `t3 feedback` CLI reporting (up to 10 reports per hour).
 

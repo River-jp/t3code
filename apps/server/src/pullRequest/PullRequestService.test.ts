@@ -4594,6 +4594,46 @@ it.effect("reads a public repository without a checkout as the requesting projec
   }),
 );
 
+it.effect("acts on a public repository from the tracked checkout that has the account", () =>
+  Effect.gen(function* () {
+    const identity = project({
+      id: "x",
+      title: "x",
+      workspaceRoot: "/x",
+      repository: "acme/web",
+    }).repositoryIdentity!;
+    const cwds: Array<string> = [];
+    const service = yield* makeService({
+      projects: [
+        {
+          ...project({ id: "p1", title: "workspace", workspaceRoot: "/ws" }),
+          trackedFolders: [{ name: "web", path: "/ws/web", discovered: true }],
+        },
+      ],
+      resolveRepositoryIdentity: (cwd) => Effect.succeed(cwd === "/ws/web" ? identity : null),
+      accountOf: accountsByRoot({ "/ws": null, "/ws/web": "x" }),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          readsPublicHostWithoutCheckout: true,
+          readersMayComment: true,
+          repositoryKey: ({ canonicalKey }) => canonicalKey,
+          getViewer: () => asAccountViewer(),
+          // The provider resolves the account from this folder.
+          comment: ({ cwd }) => Effect.sync(() => void cwds.push(cwd)),
+        }),
+      ],
+    });
+    yield* service.comment({
+      projectId: ProjectId.make("p1"),
+      host: "github.com",
+      repository: "elsewhere/lib",
+      number: 7,
+      body: "Hello",
+    });
+    assert.deepStrictEqual(cwds, ["/ws/web"]);
+  }),
+);
+
 it.effect("sends checkouts with different accounts to a batched read as separate groups", () =>
   Effect.gen(function* () {
     const reads: Array<{

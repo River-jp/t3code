@@ -1,12 +1,6 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerTelemetryStatus } from "@t3tools/contracts/server";
-import {
-  isTelemetryTierBelow,
-  CLIENT_LABS_SETTING_KEYS,
-  isTelemetryTier,
-  type TelemetryTier,
-} from "@t3tools/contracts/settings";
-import * as Option from "effect/Option";
+import { CLIENT_LABS_SETTING_KEYS } from "@t3tools/contracts/settings";
 import * as Atom from "effect/reactivity/Atom";
 
 import { setClientLabsReader, setClientTelemetryTier } from "~/cloud/publicConfig";
@@ -19,7 +13,6 @@ import {
 } from "~/hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations } from "~/state/presentation";
-import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { serverEnvironment } from "~/state/server";
 import { environmentSession } from "~/state/session";
 
@@ -64,20 +57,6 @@ const hostsAtom = telemetryHostsAtom({
 });
 
 /**
- * The lock of this device's own computer: the desktop app's server, or the server this page was
- * opened from. Undefined until that computer reports a status. While it is offline the last
- * lock it reported stays: a disconnect must not let this device send what the lock held back.
- */
-const primaryLockStateAtom = Atom.make((get): PrimaryTelemetryLock | null | undefined => {
-  const primary = get(primaryEnvironmentIdAtom);
-  const host = get(hostsAtom).find((candidate) => candidate.environmentId === primary);
-  if (host?.status === undefined) {
-    return Option.getOrUndefined(get.self<PrimaryTelemetryLock | null | undefined>());
-  }
-  return host.status.lockedBy === undefined ? null : { ...host, status: host.status };
-}).pipe(Atom.withLabel("web-primary-telemetry-lock-state"));
-
-/**
  * Zero-telemetry: this build never sends, so its level is locked to Off even without an own
  * computer, before it connects, and when that computer runs a build that does send.
  */
@@ -87,39 +66,6 @@ export const primaryTelemetryLockAtom = Atom.make((): PrimaryTelemetryLock | nul
   state: "locked",
   status: ZERO_TELEMETRY_STATUS,
 })).pipe(Atom.withLabel("web-primary-telemetry-lock"));
-
-// The lock level from the last session, for the time before the own computer reports again: a
-// saved remote computer can connect first. Storage can be blocked, which only drops this.
-const LOCK_TIER_KEY = "t3code:telemetry-primary-lock";
-const readStoredLockTier = (): TelemetryTier | undefined => {
-  try {
-    const stored = window.localStorage.getItem(LOCK_TIER_KEY);
-    return stored !== null && isTelemetryTier(stored) ? stored : undefined;
-  } catch {
-    return undefined;
-  }
-};
-const storeLockTier = (tier: TelemetryTier | undefined): void => {
-  try {
-    if (tier === undefined) window.localStorage.removeItem(LOCK_TIER_KEY);
-    else window.localStorage.setItem(LOCK_TIER_KEY, tier);
-  } catch {}
-};
-
-// The level the user chose for this device. A lock on its own computer caps what it sends: a
-// person who set DO_NOT_TRACK there does not expect this device to give its IDs to other
-// computers. The cap only lowers, and it is never saved as a choice.
-let chosenTier: TelemetryTier | null = null;
-const applyDeviceTier = () => {
-  const state = appAtomRegistry.get(primaryLockStateAtom);
-  if (state !== undefined) storeLockTier(state?.status.effectiveTier);
-  const lock = state === undefined ? readStoredLockTier() : state?.status.effectiveTier;
-  setClientTelemetryTier(
-    chosenTier !== null && lock !== undefined && isTelemetryTierBelow(lock, chosenTier)
-      ? lock
-      : chosenTier,
-  );
-};
 
 export const telemetryFleet = createTelemetryFleet({
   registry: appAtomRegistry,
@@ -135,17 +81,10 @@ export const telemetryFleet = createTelemetryFleet({
       telemetryTier: tier,
       telemetryTierUpdatedAt: updatedAt,
     })).then(() => true),
-  applyLocalEffects: (tier) => {
-    chosenTier = tier;
-    applyDeviceTier();
-  },
+  applyLocalEffects: setClientTelemetryTier,
 });
 
-/** Keeps this device and its computers in step, and this device under a lock on its own computer. */
+/** Keeps this device and its computers in step. */
 export function startTelemetry(): () => void {
-  const stops = [
-    telemetryFleet.start(),
-    appAtomRegistry.subscribe(primaryLockStateAtom, applyDeviceTier, { immediate: true }),
-  ];
-  return () => stops.forEach((stop) => stop());
+  return telemetryFleet.start();
 }

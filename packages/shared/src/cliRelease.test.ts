@@ -7,6 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   CLI_INSTALL_PS1_COMMAND,
+  desktopDownloadPage,
   CLI_INSTALL_PS1_URL,
   CLI_INSTALL_SH_COMMAND,
   CLI_INSTALL_SH_URL,
@@ -86,7 +87,10 @@ describe("cliRelease", () => {
       CLI_INSTALL_PS1_URL,
       CLI_INSTALL_SH_COMMAND,
       CLI_INSTALL_PS1_COMMAND,
+      desktopDownloadPage("latest"),
+      desktopDownloadPage("nightly"),
     ]) {
+      expect(value).toContain("https://github.com/River-jp/t3code/releases");
       for (const forbidden of FORBIDDEN_INSTALL_REFERENCES) {
         expect(value).not.toContain(forbidden);
       }

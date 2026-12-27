@@ -26,6 +26,7 @@ const makeSsoFixture = (uploadUrl: string) => {
   /** The repositories credential lookups and renders were scoped to. */
   const credentialScopes: Array<string | null | undefined> = [];
   const renderScopes: Array<string | null> = [];
+  const renderAccounts: Array<string | null> = [];
   const credential = (host: string, repository?: string | null) =>
     Effect.sync(
       () => (
@@ -39,12 +40,22 @@ const makeSsoFixture = (uploadUrl: string) => {
       ),
     );
   const layer = Layer.mergeAll(
-    Layer.mock(GitHubCredentials.GitHubCredentials)({ get: credential }),
+    Layer.mock(GitHubCredentials.GitHubCredentials)({
+      get: credential,
+      forProjectAccount: (host, account) =>
+        Effect.succeed({
+          host,
+          token: Redacted.make(account),
+          fingerprint: account,
+          source: "gh" as const,
+        }),
+    }),
     Layer.mock(GitHubRest.GitHubRest)({
       withRepositoryAccount: (input, effect) =>
         Effect.sync(() => renderScopes.push(input.repository)).pipe(Effect.andThen(effect)),
       rest: (input) =>
-        Effect.sync(() => {
+        Effect.map(ProjectGitHubAccount.ProjectGitHubAccount, (project) => {
+          renderAccounts.push(ProjectGitHubAccount.effectiveAccount(project));
           rendered.push(input);
           const signed = `https://private-user-images.githubusercontent.com/1/upload.mp4?jwt=${state.account}-${rendered.length}&x=1`;
           const inRepository =
@@ -88,7 +99,16 @@ const makeSsoFixture = (uploadUrl: string) => {
       ),
     ),
   );
-  return { layer, state, rendered, signedUrls, requests, credentialScopes, renderScopes };
+  return {
+    layer,
+    state,
+    rendered,
+    signedUrls,
+    requests,
+    credentialScopes,
+    renderScopes,
+    renderAccounts,
+  };
 };
 
 describe("GitHubMediaFetch", () => {
@@ -330,6 +350,21 @@ describe("GitHubMediaFetch", () => {
       }).pipe(Effect.provide(fixture.layer));
     },
   );
+
+  it.effect("renders an SSO upload as the checkout's own account", () => {
+    const url = "https://github.com/user-attachments/assets/checkout-account";
+    const fixture = makeSsoFixture(url);
+    return Effect.gen(function* () {
+      const fetchMedia = yield* GitHubMediaFetch.make.pipe(
+        Effect.provide(projectAccountFixed("work")),
+      );
+      const request = { url, headers: {}, repository: PR_REPOSITORY, cwd: "/repo" };
+      expect((yield* fetchMedia(request))?.status).toBe(200);
+      expect(fixture.renderAccounts).toEqual(["work"]);
+      expect(fixture.requests[0]).toEqual({ url, authorization: "Bearer work" });
+      expect(fixture.credentialScopes).toEqual([]);
+    }).pipe(Effect.provide(fixture.layer));
+  });
 
   it.effect("renders a fresh signed URL after an account switch, early expiry, or its TTL", () => {
     const url = "https://github.com/user-attachments/assets/cache-lifecycle";

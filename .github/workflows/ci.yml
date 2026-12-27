@@ -635,6 +635,8 @@ jobs:
       # Depth 2 brings the base commit the change is diffed against.
       # Server tests read no source from the apps excluded here. Their manifests and vendored
       # deps stay: ci-changes and the lockfile check need every workspace package.
+      # The zero-telemetry source guard (noEgress.test.ts) is the exception: the app files it reads
+      # are listed one by one at the end.
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -668,6 +670,16 @@ jobs:
             /evals/package.json
             !/infra/relay/*
             /infra/relay/package.json
+            /apps/web/src/cloud/publicConfig.ts
+            /apps/web/src/connection/platform.ts
+            /apps/web/src/lib/runtime.ts
+            /apps/mobile/app.config.ts
+            /apps/mobile/src/connection/platform.ts
+            /apps/mobile/src/features/cloud/publicConfig.ts
+            /apps/mobile/src/features/observability/observe.ts
+            /apps/mobile/src/features/observability/tracing.ts
+            /apps/mobile-nitro/src/connection/platform.ts
+            /apps/desktop/src/ipc/methods/window.ts
           sparse-checkout-cone-mode: false
 
       - name: Detect affected jobs
@@ -839,6 +851,7 @@ jobs:
           sparse-checkout: |
             /.cargo/
             /native/resource-monitor/
+            /native/acp-mcp-bridge/
             /native/kde-snap-shot/
             /native/hyprland-snap-shot/
           sparse-checkout-cone-mode: false
