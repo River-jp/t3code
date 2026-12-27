@@ -204,14 +204,6 @@ describe("GitHubAgentEnvironment", () => {
           settingsUnreadable: true,
         }),
       ).toEqual({ GH_TOKEN: { token: "personal-token", account: "github.com/personal" } });
-      // A checkout account that cannot be read never falls back to the rule's token.
-      expect(
-        yield* forCheckout({ remote, hosts: owners, credential: work, project: "unreadable" }),
-      ).toEqual({});
-      // Neither does one whose token cannot be read.
-      expect(
-        yield* forCheckout({ remote, hosts: owners, credential: work, project: "personal" }),
-      ).toEqual({});
       // The same limit to github.com and GHE.com holds for a checkout account.
       expect(
         yield* forCheckout({
@@ -222,6 +214,53 @@ describe("GitHubAgentEnvironment", () => {
           projectCredential: personal,
         }),
       ).toEqual({});
+    }),
+  );
+
+  it.effect("stops an agent's gh when the checkout's own account cannot be used", () =>
+    Effect.gen(function* () {
+      const work = { token: Redacted.make("work-token"), source: "gh" as const, account: "work" };
+      const remote = "https://github.com/acme/web.git";
+      const hosts = { "github.com": { owners: { acme: "work" } } };
+      const blocked = {
+        GH_TOKEN: {
+          token: "t3code-project-github-account-unavailable",
+          account: "project GitHub account unavailable",
+        },
+      };
+      // A usable account applies wherever gh would act on github.com, also without a remote host.
+      expect(
+        yield* forCheckout({
+          remote: "/srv/web.git",
+          hosts,
+          credential: work,
+          project: "personal",
+          projectCredential: {
+            token: Redacted.make("personal-token"),
+            source: "gh",
+            account: "personal",
+          },
+        }),
+      ).toEqual({ GH_TOKEN: { token: "personal-token", account: "github.com/personal" } });
+      // Signed out of gh, or unreadable: neither the rule's token nor gh's active login applies.
+      for (const project of ["personal", "unreadable"]) {
+        expect(yield* forCheckout({ remote, hosts, credential: work, project })).toEqual(blocked);
+        expect(yield* forCheckout({ remote, hosts: {}, credential: work, project })).toEqual(
+          blocked,
+        );
+        // gh falls back to github.com where no remote names a host.
+        expect(
+          yield* forCheckout({ remote: "/srv/web.git", hosts, credential: work, project }),
+        ).toEqual(blocked);
+        expect(
+          yield* forCheckout({
+            remote: "https://ghe.example.test/acme/web.git",
+            hosts: {},
+            credential: work,
+            project,
+          }),
+        ).toEqual({});
+      }
     }),
   );
 });
