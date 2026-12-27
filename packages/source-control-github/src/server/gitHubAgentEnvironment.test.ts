@@ -24,8 +24,17 @@ interface CheckoutInput {
   readonly project?: string | null | "unreadable";
   /** The thread's checkouts and their own accounts, where it is not one checkout at `/repo`. */
   readonly checkouts?: Readonly<
-    Record<string, { readonly host: string; readonly project: string | null | "unreadable" }>
+    Record<
+      string,
+      {
+        readonly host: string | null;
+        readonly project: string | null | "unreadable";
+        /** False when the repository could not be read. */
+        readonly readable?: boolean;
+      }
+    >
   >;
+  readonly complete?: boolean;
   readonly environment?: Readonly<Record<string, string>>;
   /** What `forProjectAccount` yields; absent means the account is not signed in. */
   readonly projectCredential?: Omit<GitHubCredentials.GitHubCredential, "host" | "fingerprint">;
@@ -62,7 +71,12 @@ const forCheckout = (input: CheckoutInput) =>
     );
     const environment = yield* make({
       cwd: "/repo",
-      checkouts: Object.entries(checkoutsOf(input)).map(([cwd, { host }]) => ({ cwd, host })),
+      complete: input.complete ?? true,
+      checkouts: Object.entries(checkoutsOf(input)).map(([cwd, { host, readable = true }]) => ({
+        cwd,
+        host,
+        readable,
+      })),
     });
     return Object.fromEntries(
       Object.entries(environment).map(([name, value]) => [
@@ -269,7 +283,7 @@ describe("GitHubAgentEnvironment", () => {
         source: "gh" as const,
         account: "personal",
       };
-      const on = (host: string, environment: Record<string, string> = {}) =>
+      const on = (host: string | null, environment: Record<string, string> = {}) =>
         forCheckout({
           // An SSH alias, which says nothing about the host.
           remote: "ssh://git@work.gh/acme/web.git",
@@ -283,7 +297,12 @@ describe("GitHubAgentEnvironment", () => {
         GH_TOKEN: { token: "personal-token", account: `${host}/personal` },
       });
       expect(yield* on("github.com")).toEqual(token("github.com"));
-      expect(yield* on("ssh.github.com")).toEqual(token("github.com"));
+      // Aliases the key kept, and a checkout without a remote.
+      for (const host of ["ssh.github.com", "work.github.com", "github.com-work", null]) {
+        expect(yield* on(host)).toEqual(token("github.com"));
+      }
+      expect(yield* on("ssh.acme.ghe.com")).toEqual(token("acme.ghe.com"));
+      expect(yield* on("github.example.test")).toEqual({});
       expect(yield* on("acme.ghe.com")).toEqual(token("acme.ghe.com"));
       expect(yield* on("ghe")).toEqual({});
       expect(yield* on("ghe.example.test")).toEqual({});
@@ -303,8 +322,9 @@ describe("GitHubAgentEnvironment", () => {
         account: "personal",
       };
       const hosts = { "github.com": { owners: { acme: "work" } } };
-      const thread = (checkouts: NonNullable<CheckoutInput["checkouts"]>) =>
+      const thread = (checkouts: NonNullable<CheckoutInput["checkouts"]>, complete = true) =>
         forCheckout({
+          complete,
           remote: "https://github.com/acme/web.git",
           hosts,
           credential: work,
@@ -331,6 +351,23 @@ describe("GitHubAgentEnvironment", () => {
       expect(yield* thread({ "/repo": at(null), "/repo/b": at(null) })).toBe("work-token");
       expect(yield* thread({ "/repo/a": at(null) })).toBeUndefined();
       expect(yield* thread({})).toBeUndefined();
+      // A plain folder has no say; a repository that could not be read does.
+      const plain = { host: null, project: null };
+      const unread = (project: string | null | "unreadable") => ({
+        host: null,
+        project,
+        readable: false,
+      });
+      expect(yield* thread({ "/repo": plain, "/repo/a": at("personal") })).toBe("personal-token");
+      expect(yield* thread({ "/repo/a": at("personal"), "/repo/b": unread("other") })).toBe(
+        blocked,
+      );
+      expect(yield* thread({ "/repo/a": at("personal"), "/repo/b": unread(null) })).toBe(blocked);
+      expect(yield* thread({ "/repo": unread("personal") })).toBe("personal-token");
+      expect(yield* thread({ "/repo": unread("unreadable") })).toBe(blocked);
+      expect(yield* thread({ "/repo": unread(null) })).toBeUndefined();
+      // Folders that could not be listed may need any account.
+      expect(yield* thread({ "/repo": at("personal") }, false)).toBe(blocked);
     }),
   );
 });

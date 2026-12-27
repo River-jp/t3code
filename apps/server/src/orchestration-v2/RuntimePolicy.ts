@@ -213,9 +213,8 @@ export const layerFromProjectStore: Layer.Layer<
           ? {}
           : yield* agentEnvironment.forThread({
               cwd,
-              folders: (workspace?.folders ?? [])
-                .filter((folder) => folder.isGitRepository)
-                .map((folder) => folder.path),
+              // Also plain folders, which can lie inside another repository.
+              folders: workspace === undefined ? null : workspace.folders.map(({ path }) => path),
             });
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,

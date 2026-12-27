@@ -42,12 +42,18 @@ export interface SourceControlMediaRequest {
 export interface SourceControlAgentWorkspace {
   /** The folder the agent starts in. It need not be a checkout itself. */
   readonly cwd: string;
-  /** The host's checkouts among `cwd` and the thread's other folders. */
-  readonly checkouts: ReadonlyArray<{
-    readonly cwd: string;
-    /** The host the repository is keyed under, with SSH aliases resolved. */
-    readonly host: string;
-  }>;
+  /** The folders among `cwd` and the thread's others that are, or may be, the host's checkouts. */
+  readonly checkouts: ReadonlyArray<SourceControlAgentCheckout>;
+  /** False when the thread's folders could not be listed, so `checkouts` may miss some. */
+  readonly complete: boolean;
+}
+
+export interface SourceControlAgentCheckout {
+  readonly cwd: string;
+  /** The host the repository is keyed under. Null when nothing names one, as without a remote. */
+  readonly host: string | null;
+  /** False when the repository could not be read, so it may be on any host. */
+  readonly readable: boolean;
 }
 
 /** The server side of a definition's `credentials.appSignIn`. */

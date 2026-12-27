@@ -8,6 +8,7 @@ import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import { WorkspaceFoldersError } from "@t3tools/contracts/workspaceFolders";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -94,12 +95,17 @@ const trackedWorkspace = {
   extraRoots: ["/elsewhere/docs"],
 };
 
-const layerWorkspaceFoldersTest = (onLookup?: () => void) =>
+const layerWorkspaceFoldersTest = (onLookup?: () => void, listed = true) =>
   Layer.succeed(
     WorkspaceFolders.WorkspaceFolders,
     WorkspaceFolders.WorkspaceFolders.of({
       forThread(input) {
         onLookup?.();
+        if (!listed) {
+          return Effect.fail(
+            new WorkspaceFoldersError({ operation: "list", detail: "The database is locked." }),
+          );
+        }
         return Effect.succeed(input.worktreePath === null ? trackedWorkspace : noWorkspace);
       },
       submodules: () => Effect.succeed([]),
@@ -228,7 +234,7 @@ it.effect(
       AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
         forThread: ({ cwd, folders }) =>
           Effect.sync(() => {
-            checkouts.push(cwd, ...folders);
+            checkouts.push(cwd, ...(folders ?? ["unknown"]));
             return { GH_TOKEN: Redacted.make("work-token") };
           }),
       }),
@@ -239,12 +245,39 @@ it.effect(
       const checkpoint = yield* policy.resolve({ thread, modelSelection, includeWorkspace: false });
       assert.isUndefined(checkpoint.environment);
       const turn = yield* policy.resolve({ thread, modelSelection });
-      assert.deepEqual(checkouts, ["/project-root", "/project-root/api"]);
+      assert.deepEqual(checkouts, ["/project-root", "/project-root/api", "/elsewhere/docs"]);
       assert.notInclude(JSON.stringify(turn), "work-token");
       assert.deepEqual(ProviderAdapter.runtimePolicyEnvironment(turn), { GH_TOKEN: "work-token" });
     }).pipe(Effect.provide(layerWithPolicy(undefined, { agentEnvironment })));
   },
 );
+
+it.effect("tells the forges when a thread's folders could not be listed", () => {
+  const asked: Array<ReadonlyArray<string> | null> = [];
+  return Effect.gen(function* () {
+    const policy = yield* RuntimePolicy.RuntimePolicyV2;
+    const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
+    const turn = yield* policy.resolve({ thread, modelSelection });
+    assert.isUndefined(turn.workspace);
+    assert.deepEqual(asked, [null]);
+  }).pipe(
+    Effect.provide(
+      layerWithPolicy(undefined, {
+        workspaceFolders: layerWorkspaceFoldersTest(undefined, false),
+        agentEnvironment: Layer.succeed(
+          AgentSourceControlEnvironment.AgentSourceControlEnvironment,
+          AgentSourceControlEnvironment.AgentSourceControlEnvironment.of({
+            forThread: ({ folders }) =>
+              Effect.sync(() => {
+                asked.push(folders);
+                return {};
+              }),
+          }),
+        ),
+      }),
+    ),
+  );
+});
 
 it.effect("leaves a provider instance's own GitHub token in charge of its agents", () =>
   Effect.gen(function* () {

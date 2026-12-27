@@ -33,8 +33,17 @@ const BLOCKED: Readonly<Record<string, Redacted.Redacted<string>>> = {
 
 const ACCOUNT_READ_CONCURRENCY = 4;
 
-/** gh reads GitHub's SSH-over-443 host as github.com. */
-const ghHostOf = (host: string) => (host === "ssh.github.com" ? "github.com" : host);
+/**
+ * Where gh sends requests for a repository keyed under `host`, which can still be an SSH name that
+ * leads to github.com or GHE.com. `GH_TOKEN` matters only there, so an unknown host counts as
+ * github.com.
+ */
+const ghHostOf = (host: string | null) => {
+  if (host === null || /^(?:[^/]+\.github\.com|github\.com-[a-z0-9_-]+)$/.test(host)) {
+    return "github.com";
+  }
+  return host.replace(/^ssh\.(?=[^.]+\.ghe\.com$)/, "");
+};
 
 const choosesLogin = ({ account, owners = {}, repositories = {} }: HostAccountChoice) =>
   account !== undefined || Object.keys(owners).length > 0 || Object.keys(repositories).length > 0;
@@ -84,7 +93,14 @@ export const make = Effect.gen(function* () {
   return Effect.fn("GitHubAgentEnvironment.forThread")(function* ({
     cwd,
     checkouts,
+    complete,
   }: SourceControlAgentWorkspace) {
+    if (!complete) {
+      yield* Effect.logWarning(
+        "Stopped gh for an agent: the thread's folders, and so their accounts, are unknown.",
+      );
+      return BLOCKED;
+    }
     const override = environment.GH_REPO?.trim();
     const overrideHost = override
       ? parseGitHubRepositorySelector(override, GitHubCredentials.defaultGitHubHost(environment))
@@ -94,20 +110,27 @@ export const make = Effect.gen(function* () {
     // unreadable Settings must not hand the agent gh's default login instead.
     const accounts = yield* Effect.forEach(
       checkouts
-        .map((checkout) => ({ cwd: checkout.cwd, host: overrideHost ?? ghHostOf(checkout.host) }))
+        .map((checkout) => ({
+          folder: checkout.cwd,
+          host: ghHostOf(overrideHost ?? checkout.host),
+          // A folder without a repository or remote has no say until an account is chosen for it.
+          optional: checkout.host === null && checkout.readable,
+        }))
         .filter(({ host }) => GitHubCredentials.isGitHubDotCom(host)),
-      ({ cwd: folder, host }) =>
+      ({ folder, host, optional }) =>
         projectAccounts.resolve(folder).pipe(
-          Effect.map((account) => ({ host, account, readable: true })),
+          Effect.map((account) =>
+            optional && account === null ? [] : [{ host, account, readable: true }],
+          ),
           Effect.catch((error) =>
             Effect.logWarning(
               "Stopped gh for an agent: the project's GitHub account is unreadable.",
               error,
-            ).pipe(Effect.as({ host, account: null, readable: false })),
+            ).pipe(Effect.as([{ host, account: null, readable: false }])),
           ),
         ),
       { concurrency: ACCOUNT_READ_CONCURRENCY },
-    );
+    ).pipe(Effect.map((read) => read.flat()));
     const chosenAccount = accounts.find(({ account, readable }) => !readable || account !== null);
     if (chosenAccount !== undefined) {
       const { host, account } = chosenAccount;
@@ -144,7 +167,7 @@ export const make = Effect.gen(function* () {
         : BLOCKED;
     }
     // A Settings rule names the login for the repository the agent starts in.
-    if (!checkouts.some((checkout) => checkout.cwd === cwd)) return NONE;
+    if (!checkouts.some((checkout) => checkout.cwd === cwd && checkout.host !== null)) return NONE;
     const settings = yield* sourceControlHost.settings.get.pipe(Effect.option);
     if (Option.isNone(settings)) return NONE;
     const { hosts } = readSourceControlHostSettings(

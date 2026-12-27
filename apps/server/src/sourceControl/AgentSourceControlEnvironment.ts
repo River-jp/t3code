@@ -1,3 +1,5 @@
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,15 +14,36 @@ import { sourceControlDefinitions } from "./sourceControlDefinitions.ts";
 export class AgentSourceControlEnvironment extends Context.Service<
   AgentSourceControlEnvironment,
   {
-    /** `folders` are the thread's checkouts besides `cwd`, as a multi-repository project has. */
+    /**
+     * `folders` are the thread's folders besides `cwd`, as a multi-repository project has. Null
+     * when they could not be listed.
+     */
     readonly forThread: (input: {
       readonly cwd: string;
-      readonly folders: ReadonlyArray<string>;
+      readonly folders: ReadonlyArray<string> | null;
     }) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>>;
   }
 >()("t3/sourceControl/AgentSourceControlEnvironment") {}
 
 const IDENTITY_CONCURRENCY = 4;
+
+/**
+ * Asked about folders no host claims: a checkout keeps the GitHub account chosen for it without a
+ * remote, behind an SSH alias, and when Git does not answer.
+ */
+const UNPLACED_KIND = SourceControlProviderKind.make("github");
+
+/** Whose checkout a folder is, and on which host. An SSH alias hides the kind but not the key. */
+const placeOf = (identity: RepositoryIdentity | null) => {
+  if (identity === null) return { kind: null, host: null };
+  const host = sourceControlDefinitions.changeRequestHost(identity, identity.provider) ?? null;
+  const known =
+    identity.provider === undefined || identity.provider === "unknown" ? null : identity.provider;
+  const kind =
+    known ??
+    (host === null ? null : (sourceControlDefinitions.findByPublicHost(host)?.kind ?? null));
+  return { kind, host: kind === null ? null : host };
+};
 const NONE: Readonly<Record<string, Redacted.Redacted<string>>> = {};
 const none = AgentSourceControlEnvironment.of({
   forThread: Effect.fn("AgentSourceControlEnvironment.none")(function* () {
@@ -42,40 +65,31 @@ export const layer = Layer.effect(
     }
     return AgentSourceControlEnvironment.of({
       forThread: Effect.fn("AgentSourceControlEnvironment.forThread")(function* ({ cwd, folders }) {
-        // A checkout whose repository cannot be read gets nothing from its forge.
         const found = yield* Effect.forEach(
-          new Set([cwd, ...folders]),
+          new Set([cwd, ...(folders ?? [])]),
           (folder) =>
             identities.value.resolve(folder).pipe(
-              Effect.orElseSucceed(() => null),
-              Effect.map((identity) =>
-                identity?.provider === undefined
-                  ? []
-                  : [
-                      {
-                        provider: identity.provider,
-                        cwd: folder,
-                        host: sourceControlDefinitions.changeRequestHost(
-                          identity,
-                          identity.provider,
-                        ),
-                      },
-                    ],
-              ),
+              Effect.map((identity) => ({ cwd: folder, ...placeOf(identity), readable: true })),
+              Effect.orElseSucceed(() => ({
+                cwd: folder,
+                kind: null,
+                host: null,
+                readable: false,
+              })),
             ),
           { concurrency: IDENTITY_CONCURRENCY },
         );
-        const checkouts = found.flat();
         const environments = yield* Effect.forEach(
-          new Set(checkouts.map((checkout) => checkout.provider)),
-          Effect.fnUntraced(function* (provider) {
-            const driver = yield* drivers.value.get(provider);
+          new Set([UNPLACED_KIND, ...found.flatMap(({ kind }) => (kind === null ? [] : [kind]))]),
+          Effect.fnUntraced(function* (kind) {
+            const driver = yield* drivers.value.get(kind);
             if (driver?.agentEnvironment === undefined) return NONE;
             return yield* driver.agentEnvironment({
               cwd,
-              checkouts: checkouts
-                .filter((checkout) => checkout.provider === provider)
-                .map((checkout) => ({ cwd: checkout.cwd, host: checkout.host })),
+              complete: folders !== null,
+              checkouts: found
+                .filter((checkout) => (checkout.kind ?? UNPLACED_KIND) === kind)
+                .map(({ cwd, host, readable }) => ({ cwd, host, readable })),
             });
           }),
         );

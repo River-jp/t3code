@@ -82,13 +82,15 @@ describe("check:changed", () => {
       }),
   );
 
-  it("runs the zero-telemetry source guard for every app file it reads", () => {
+  it("runs the zero-telemetry source guard for every file it reads", () => {
     const root = NodePath.resolve(import.meta.dirname, "..");
     const guard = NodeFS.readFileSync(
       NodePath.join(root, "apps/server/src/telemetry/noEgress.test.ts"),
       "utf8",
     );
-    const files = [...guard.matchAll(/"(apps\/[^"]+\.ts)"/g)].map((match) => match[1]!);
+    const files = [...guard.matchAll(/"((?:apps|packages)\/[^"]+\.ts)"/g)].map(
+      (match) => match[1]!,
+    );
     assert.isAbove(files.length, 5);
     const packages = readWorkspace();
     assert.deepStrictEqual(
@@ -98,7 +100,7 @@ describe("check:changed", () => {
     const ci = NodeFS.readFileSync(NodePath.join(root, ".github/workflows/ci.yml"), "utf8");
     assert.deepStrictEqual(
       files.filter(
-        (file) => !file.startsWith("apps/server/") && !ci.includes(`            /${file}\n`),
+        (file) => /^apps\/(?!server\/)/.test(file) && !ci.includes(`            /${file}\n`),
       ),
       [],
     );

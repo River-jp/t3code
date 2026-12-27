@@ -35,6 +35,7 @@ const EXTRA_OWNERS = [
     /^apps\/(web\/src\/(cloud\/publicConfig|connection\/platform|lib\/runtime)|mobile\/(app\.config|src\/(connection\/platform|features\/(cloud\/publicConfig|observability\/(observe|tracing))))|mobile-nitro\/src\/connection\/platform|desktop\/src\/ipc\/methods\/window)\.ts$/,
     ["t3"],
   ],
+  [/^packages\/client-runtime\/src\/authorization\/remote\.ts$/, ["t3"]],
   // packages/shared/src/cliRelease.test.ts reads the installers.
   [/^scripts\/install\.(sh|ps1)$/, ["@t3tools/shared"]],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
