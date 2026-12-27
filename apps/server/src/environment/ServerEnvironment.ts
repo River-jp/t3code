@@ -338,7 +338,8 @@ export const make = Effect.gen(function* () {
       shellOlderSettled: true,
       wrappedHistory: true,
       htmlPreviewTheme: true,
-      agentFeedback: true,
+      // Zero-telemetry: a report could never be sent, so clients do not offer the setting.
+      agentFeedback: false,
       cloudMintKeyManifests: true,
       telemetryTiers: true,
       wsAckWindow: MAX_SOCKET_ACK_WINDOW,

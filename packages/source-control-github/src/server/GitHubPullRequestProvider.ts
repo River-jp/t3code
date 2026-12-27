@@ -19,6 +19,7 @@ import * as SourceControlRateLimit from "@t3tools/source-control-core/server/Sou
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import {
+  effectiveAccount,
   makeProjectScope,
   ProjectGitHubAccount,
   ProjectGitHubAccountResolver,
@@ -250,19 +251,21 @@ const SEARCH_COVERAGE_CAPACITY = 4096;
 const SEARCH_COVERAGE_CONCURRENCY = 4;
 
 /**
- * Whether GitHub search covers a repository. `cwd` only says where to ask, so equality ignores
- * it and `lookup`, and every checkout of a repository shares one answer.
+ * Whether GitHub search covers a repository for one account. `cwd` only says where to ask, so
+ * equality ignores it and `lookup`, and every checkout that reads as the same account shares one
+ * answer. Another account may not see the repository at all, so it never shares that answer.
  */
 class SearchCoverage {
   readonly key: string;
   readonly lookup: Effect.Effect<boolean, GitHubPullRequestApi.GitHubPullRequestApiError>;
 
   constructor(
+    account: string | null,
     host: string,
     repository: string,
     lookup: Effect.Effect<boolean, GitHubPullRequestApi.GitHubPullRequestApiError>,
   ) {
-    this.key = `${host.toLowerCase()}\n${repository.trim().toLowerCase()}`;
+    this.key = `${account?.toLowerCase() ?? ""}\n${host.toLowerCase()}\n${repository.trim().toLowerCase()}`;
     this.lookup = lookup;
   }
 
@@ -321,10 +324,12 @@ export const make = Effect.gen(function* () {
     timeToLive: (exit) => (Exit.isSuccess(exit) ? SEARCH_COVERAGE_TTL : Duration.zero),
   });
   const coverageOf = (
+    account: string | null,
     input: { readonly cwd: string; readonly host: string; readonly viewer: string },
     repository: string,
   ) =>
     new SearchCoverage(
+      account,
       input.host,
       repository,
       Effect.suspend(() =>
@@ -344,10 +349,11 @@ export const make = Effect.gen(function* () {
     input: Parameters<NonNullable<PullRequestProviderApi["listChangeRequestsAcross"]>>[0],
     batch: GitHubPullRequestApi.GitHubPullRequestSearchBatch,
   ) {
+    const account = effectiveAccount(yield* ProjectGitHubAccount);
     // A repository a page has rows for is covered without asking.
     yield* Effect.forEach(
       batch.items,
-      (item) => Cache.set(searchCoverage, coverageOf(input, item.repository), true),
+      (item) => Cache.set(searchCoverage, coverageOf(account, input, item.repository), true),
       { discard: true },
     );
     const answered = new Set(batch.items.map((item) => item.repository.trim().toLowerCase()));
@@ -364,7 +370,7 @@ export const make = Effect.gen(function* () {
     return yield* Effect.filter(
       silent,
       (repository) =>
-        Cache.get(searchCoverage, coverageOf(input, repository)).pipe(
+        Cache.get(searchCoverage, coverageOf(account, input, repository)).pipe(
           Effect.map((covered) => !covered),
           Effect.orElseSucceed(() => true),
         ),
@@ -525,11 +531,11 @@ export const make = Effect.gen(function* () {
           query: input.query,
           cursor: input.cursor,
           filters: input.filters,
-          searchCovers: Cache.get(searchCoverage, coverageOf(input, input.repository)),
+          searchCovers: Effect.flatMap(ProjectGitHubAccount, (state) =>
+            Cache.get(searchCoverage, coverageOf(effectiveAccount(state), input, input.repository)),
+          ),
         })
         .pipe(
-          inProject(input.cwd),
-          Effect.mapError(fail("listChangeRequests")),
           Effect.flatMap((page) =>
             (input.brief === true
               ? Effect.succeed(page.items)
@@ -544,6 +550,8 @@ export const make = Effect.gen(function* () {
               })),
             ),
           ),
+          inProject(input.cwd),
+          Effect.mapError(fail("listChangeRequests")),
         ),
 
     listChangeRequestsAcross: (input) =>
@@ -562,8 +570,6 @@ export const make = Effect.gen(function* () {
           brief: input.brief,
         })
         .pipe(
-          inProject(input.cwd),
-          Effect.mapError(fail("listChangeRequestsAcross")),
           Effect.flatMap((batch) =>
             Effect.all(
               [
@@ -584,6 +590,8 @@ export const make = Effect.gen(function* () {
               })),
             ),
           ),
+          inProject(input.cwd),
+          Effect.mapError(fail("listChangeRequestsAcross")),
         ),
 
     forgetListedChangeRequests: cli.forgetPullRequestLists,
@@ -615,7 +623,9 @@ export const make = Effect.gen(function* () {
         .pipe(inProject(input.cwd), Effect.mapError(fail("getChangeRequestStack"))),
 
     linkChangeRequestStack: (input) =>
-      cli.linkPullRequestStack(input).pipe(Effect.mapError(fail("linkChangeRequestStack"))),
+      cli
+        .linkPullRequestStack(input)
+        .pipe(inProject(input.cwd), Effect.mapError(fail("linkChangeRequestStack"))),
 
     getChangeRequestWatchFingerprint: (input) =>
       cli
@@ -691,7 +701,7 @@ export const make = Effect.gen(function* () {
       if (mode !== undefined) {
         return cli
           .getPullRequestConversation(input, mode === "conversation" ? undefined : mode)
-          .pipe(Effect.mapError(fail("getChangeRequestActivity")));
+          .pipe(inProject(input.cwd), Effect.mapError(fail("getChangeRequestActivity")));
       }
       const threadRead = cli.listReviewThreadComments(input).pipe(
         Effect.catchIf(

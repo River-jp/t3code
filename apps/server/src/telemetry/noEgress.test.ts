@@ -15,6 +15,8 @@ const telemetrySources = NodeFS.readdirSync(here)
 const guardedFiles = [
   ...telemetrySources,
   NodePath.join(repoRoot, "packages/shared/src/relayTracing.ts"),
+  NodePath.join(repoRoot, "packages/shared/src/otelEnvironment.ts"),
+  NodePath.join(repoRoot, "apps/web/src/cloud/publicConfig.ts"),
   NodePath.join(repoRoot, "packages/client-runtime/src/authorization/remote.ts"),
   NodePath.join(repoRoot, "apps/web/src/connection/platform.ts"),
   NodePath.join(repoRoot, "apps/mobile/src/connection/platform.ts"),

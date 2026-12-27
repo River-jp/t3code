@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ServerTelemetryStatus } from "@t3tools/contracts/server";
 import {
   isTelemetryTierBelow,
@@ -24,6 +25,7 @@ import { environmentSession } from "~/state/session";
 
 import {
   createTelemetryFleet,
+  neverRaisingHostWriter,
   type LocalTelemetryChoice,
   type TelemetryHost,
   telemetryHostsAtom,
@@ -47,6 +49,13 @@ setClientLabsReader(() => {
   return CLIENT_LABS_SETTING_KEYS.filter((key) => settings[key]);
 });
 
+const ZERO_TELEMETRY_STATUS = {
+  effectiveTier: "off",
+  configuredTier: "off",
+  lockedBy: "environment",
+  lockDetail: "River-jp/t3code (zero telemetry)",
+} as const satisfies ServerTelemetryStatus;
+
 type PrimaryTelemetryLock = TelemetryHost & { readonly status: ServerTelemetryStatus };
 
 const hostsAtom = telemetryHostsAtom({
@@ -69,13 +78,15 @@ const primaryLockStateAtom = Atom.make((get): PrimaryTelemetryLock | null | unde
 }).pipe(Atom.withLabel("web-primary-telemetry-lock-state"));
 
 /**
- * This device's own computer, when an environment variable or a managed policy locks its level.
- * The lock is that computer's, so it is never saved as this device's choice and never spreads to
- * other computers.
+ * Zero-telemetry: this build never sends, so its level is locked to Off even without an own
+ * computer, before it connects, and when that computer runs a build that does send.
  */
-export const primaryTelemetryLockAtom = Atom.make(
-  (get): PrimaryTelemetryLock | null => get(primaryLockStateAtom) ?? null,
-).pipe(Atom.withLabel("web-primary-telemetry-lock"));
+export const primaryTelemetryLockAtom = Atom.make((): PrimaryTelemetryLock | null => ({
+  environmentId: EnvironmentId.make("zero-telemetry"),
+  label: ZERO_TELEMETRY_STATUS.lockDetail,
+  state: "locked",
+  status: ZERO_TELEMETRY_STATUS,
+})).pipe(Atom.withLabel("web-primary-telemetry-lock"));
 
 // The lock level from the last session, for the time before the own computer reports again: a
 // saved remote computer can connect first. Storage can be blocked, which only drops this.
@@ -113,7 +124,9 @@ const applyDeviceTier = () => {
 export const telemetryFleet = createTelemetryFleet({
   registry: appAtomRegistry,
   hostsAtom,
-  writeHost: telemetryHostWriter(appAtomRegistry, serverEnvironment.setTelemetryTier),
+  writeHost: neverRaisingHostWriter(
+    telemetryHostWriter(appAtomRegistry, serverEnvironment.setTelemetryTier),
+  ),
   readLocal: readLocalTelemetryChoice,
   subscribeLocal: subscribeLocalTelemetryChoice,
   saveLocal: ({ tier, updatedAt }) =>

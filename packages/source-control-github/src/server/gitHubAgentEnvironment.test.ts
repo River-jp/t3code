@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { DEFAULT_SERVER_SETTINGS, ServerSettingsError } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -24,9 +25,30 @@ const forCheckout = (input: {
   readonly project?: string | null | "unreadable";
   /** What `forProjectAccount` yields; absent means the account is not signed in. */
   readonly projectCredential?: Omit<GitHubCredentials.GitHubCredential, "host" | "fingerprint">;
+  readonly settingsUnreadable?: boolean;
 }) =>
   Effect.gen(function* () {
-    const make = yield* GitHubAgentEnvironment.make;
+    const host = yield* SourceControlHost.SourceControlHost;
+    const make = yield* GitHubAgentEnvironment.make.pipe(
+      Effect.provideService(
+        SourceControlHost.SourceControlHost,
+        input.settingsUnreadable === true
+          ? {
+              ...host,
+              settings: {
+                ...host.settings,
+                get: Effect.fail(
+                  new ServerSettingsError({
+                    settingsPath: "/settings.json",
+                    operation: "read-file",
+                    cause: "unreadable",
+                  }),
+                ),
+              },
+            }
+          : host,
+      ),
+    );
     const environment = yield* make("/repo");
     return Object.fromEntries(
       Object.entries(environment).map(([name, value]) => [
@@ -169,6 +191,17 @@ describe("GitHubAgentEnvironment", () => {
           credential: work,
           project: "personal",
           projectCredential: personal,
+        }),
+      ).toEqual({ GH_TOKEN: { token: "personal-token", account: "github.com/personal" } });
+      // Nor are readable Settings: without them gh would act as its own default login.
+      expect(
+        yield* forCheckout({
+          remote,
+          hosts: owners,
+          credential: work,
+          project: "personal",
+          projectCredential: personal,
+          settingsUnreadable: true,
         }),
       ).toEqual({ GH_TOKEN: { token: "personal-token", account: "github.com/personal" } });
       // A checkout account that cannot be read never falls back to the rule's token.

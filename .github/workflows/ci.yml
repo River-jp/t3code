@@ -864,7 +864,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             .cargo-target
-          key: rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust_toolchain.outputs.cachekey }}-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/kde-snap-shot/Cargo.lock', 'native/hyprland-snap-shot/Cargo.lock') }}
+          key: rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust_toolchain.outputs.cachekey }}-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/acp-mcp-bridge/Cargo.lock', 'native/kde-snap-shot/Cargo.lock', 'native/hyprland-snap-shot/Cargo.lock') }}
           # Same toolchain only: older toolchains' artifacts are dead weight every later save would keep.
           restore-keys: rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust_toolchain.outputs.cachekey }}-
 

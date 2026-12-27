@@ -19,6 +19,11 @@ import {
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubRest from "./GitHubRest.ts";
+import {
+  effectiveAccount,
+  makeProjectScope,
+  ProjectGitHubAccount,
+} from "./ProjectGitHubAccount.ts";
 
 /** A private release's bytes download only through the API, by asset id. */
 const API_HOST = "api.github.com";
@@ -91,18 +96,23 @@ export const make = Effect.gen(function* () {
   const credentials = yield* GitHubCredentials.GitHubCredentials;
   const rest = yield* GitHubRest.GitHubRest;
   const httpClient = HttpClient.withScope(yield* HttpClient.HttpClient);
+  const inProject = yield* makeProjectScope;
   const signedUrls = new Map<string, { readonly at: number; readonly url: string }>();
 
   // Both media hosts are served by github.com's account, which is the host `gh` stores it under,
   // as the login Settings choose for the repository. Read on every fetch, so media loads as soon
   // as the user signs in.
+  // The checkout's own account outranks that choice, as it does for API requests.
   const credential = (repository: string | undefined) =>
-    Effect.suspend(() =>
-      credentials.get(
-        "github.com",
-        repository !== undefined && REPOSITORY_PATTERN.test(repository) ? repository : null,
-      ),
-    ).pipe(Effect.orElseSucceed(() => null));
+    Effect.flatMap(ProjectGitHubAccount, (state) => {
+      const account = effectiveAccount(state);
+      return account !== null
+        ? credentials.forProjectAccount("github.com", account)
+        : credentials.get(
+            "github.com",
+            repository !== undefined && REPOSITORY_PATTERN.test(repository) ? repository : null,
+          );
+    }).pipe(Effect.orElseSucceed(() => null));
 
   const fetchFollowingRedirects = Effect.fnUntraced(function* (
     url: string,
@@ -209,7 +219,7 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  return Effect.fn("GitHubMediaFetch.fetchMedia")(function* (request: SourceControlMediaRequest) {
+  const fetchAsAccount = Effect.fnUntraced(function* (request: SourceControlMediaRequest) {
     const target = URL.parse(request.url);
     const release = target === null ? null : gitHubReleaseAsset(target);
     if (release !== null) {
@@ -289,5 +299,14 @@ export const make = Effect.gen(function* () {
       }
     }
     return media;
+  });
+
+  return Effect.fn("GitHubMediaFetch.fetchMedia")(function* (request: SourceControlMediaRequest) {
+    if (request.cwd === undefined) return yield* fetchAsAccount(request);
+    // An account that cannot be read sends no credential at all, never another account's.
+    return yield* fetchAsAccount(request).pipe(
+      inProject(request.cwd),
+      Effect.catchTags({ ProjectGitHubAccountUnreadableError: () => Effect.succeed(null) }),
+    );
   });
 });

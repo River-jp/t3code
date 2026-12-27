@@ -65,23 +65,13 @@ export const make = Effect.gen(function* () {
   });
 
   return Effect.fn("GitHubAgentEnvironment.forCheckout")(function* (cwd: string) {
-    const settings = yield* sourceControlHost.settings.get.pipe(Effect.option);
-    if (Option.isNone(settings)) return NONE;
-    const { hosts } = readSourceControlHostSettings(
-      GitHubClient.settings,
-      settings.value.sourceControlHosts[GitHubClient.definition.kind],
-    );
-    // Resolved first: the checkout's own account applies without any choice in Settings.
+    // Resolved before Settings are read: the checkout's own account applies without any choice
+    // there, and unreadable Settings must not hand the agent gh's default login instead.
     const projectAccount = yield* projectAccounts.resolve(cwd).pipe(Effect.option);
     if (Option.isNone(projectAccount)) return NONE;
-    // Runs on every turn start: don't look up remotes unless a chosen login could apply.
-    const mayApply = Object.entries(hosts).some(
-      ([host, choice]) => GitHubCredentials.isGitHubDotCom(host) && choosesLogin(choice),
-    );
-    if (projectAccount.value === null && !mayApply) return NONE;
-    const locator = yield* repositoryOf(cwd);
-    if (locator === null || !GitHubCredentials.isGitHubDotCom(locator.host)) return NONE;
     if (projectAccount.value !== null) {
+      const locator = yield* repositoryOf(cwd);
+      if (locator === null || !GitHubCredentials.isGitHubDotCom(locator.host)) return NONE;
       const credential = yield* credentials
         .forProjectAccount(locator.host, projectAccount.value)
         .pipe(Effect.option);
@@ -93,6 +83,19 @@ export const make = Effect.gen(function* () {
           }
         : NONE;
     }
+    const settings = yield* sourceControlHost.settings.get.pipe(Effect.option);
+    if (Option.isNone(settings)) return NONE;
+    const { hosts } = readSourceControlHostSettings(
+      GitHubClient.settings,
+      settings.value.sourceControlHosts[GitHubClient.definition.kind],
+    );
+    // Runs on every turn start: don't look up remotes unless a chosen login could apply.
+    const mayApply = Object.entries(hosts).some(
+      ([host, choice]) => GitHubCredentials.isGitHubDotCom(host) && choosesLogin(choice),
+    );
+    if (!mayApply) return NONE;
+    const locator = yield* repositoryOf(cwd);
+    if (locator === null || !GitHubCredentials.isGitHubDotCom(locator.host)) return NONE;
     const repository = `${locator.owner}/${locator.name}`;
     const chosen = hostAccountsFor(hosts[locator.host], repository);
     if (chosen.length === 0) return NONE;

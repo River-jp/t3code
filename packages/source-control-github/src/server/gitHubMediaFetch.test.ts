@@ -10,6 +10,10 @@ import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as GitHubMediaFetch from "./gitHubMediaFetch.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubRest from "./GitHubRest.ts";
+import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
+import { layerFixed as projectAccountFixed } from "./ProjectGitHubAccount.testing.ts";
+
+const makeFetchMedia = GitHubMediaFetch.make.pipe(Effect.provide(projectAccountFixed()));
 
 const PR_REPOSITORY = "enterprise/private";
 
@@ -88,11 +92,120 @@ const makeSsoFixture = (uploadUrl: string) => {
 };
 
 describe("GitHubMediaFetch", () => {
+  describe("in a checkout with its own account", () => {
+    const image = "https://raw.githubusercontent.com/owner/repo/main/shot.png";
+    const fetchWith = (
+      resolver: Layer.Layer<ProjectGitHubAccount.ProjectGitHubAccountResolver>,
+      request: { readonly url: string; readonly cwd?: string },
+    ) => {
+      const authorizations: Array<string | undefined> = [];
+      const restAccounts: Array<string | null> = [];
+      const held = (host: string, token: string) => ({
+        host,
+        token: Redacted.make(token),
+        fingerprint: token,
+        source: "gh" as const,
+      });
+      return Effect.gen(function* () {
+        const fetchMedia = yield* GitHubMediaFetch.make;
+        const response = yield* fetchMedia({ ...request, headers: {} });
+        return { status: response?.status ?? null, authorizations, restAccounts };
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            resolver,
+            Layer.mock(GitHubRest.GitHubRest)({
+              credential: (host) =>
+                Effect.map(ProjectGitHubAccount.ProjectGitHubAccount, (state) => {
+                  restAccounts.push(ProjectGitHubAccount.effectiveAccount(state));
+                  return held(host, "rest-token");
+                }),
+              rest: () =>
+                Effect.succeed({
+                  status: 404,
+                  headers: {},
+                  body: "{}",
+                  truncated: false,
+                  invalidUtf8: false,
+                }),
+            }),
+            Layer.mock(GitHubCredentials.GitHubCredentials)({
+              get: (host) => Effect.succeed(held(host, "host-token")),
+              forProjectAccount: (host, account) => Effect.succeed(held(host, `${account}-token`)),
+            }),
+          ),
+        ),
+        Effect.provideService(
+          HttpClient.HttpClient,
+          HttpClient.make((request) => {
+            authorizations.push(request.headers.authorization);
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(null, { status: 200, headers: { "content-type": "image/png" } }),
+              ),
+            );
+          }),
+        ),
+        Effect.scoped,
+      );
+    };
+
+    it.effect("loads media as that account, and as the host's account elsewhere", () =>
+      Effect.gen(function* () {
+        const work = projectAccountFixed("work");
+        expect(yield* fetchWith(work, { url: image, cwd: "/repo" })).toMatchObject({
+          status: 200,
+          authorizations: ["Bearer work-token"],
+        });
+        expect(yield* fetchWith(work, { url: image })).toMatchObject({
+          authorizations: ["Bearer host-token"],
+        });
+        expect(
+          yield* fetchWith(projectAccountFixed(null), { url: image, cwd: "/repo" }),
+        ).toMatchObject({ authorizations: ["Bearer host-token"] });
+      }),
+    );
+
+    it.effect("looks a release up as that account", () =>
+      Effect.gen(function* () {
+        const { restAccounts } = yield* fetchWith(projectAccountFixed("work"), {
+          url: "https://github.com/owner/private/releases/download/v1/shot.png",
+          cwd: "/repo",
+        });
+        expect(restAccounts).toEqual(["work"]);
+      }),
+    );
+
+    it.effect("sends no credential when the account cannot be read", () =>
+      Effect.gen(function* () {
+        const unreadable = Layer.succeed(
+          ProjectGitHubAccount.ProjectGitHubAccountResolver,
+          ProjectGitHubAccount.ProjectGitHubAccountResolver.of({
+            resolve: (cwd) =>
+              Effect.fail(
+                new ProjectGitHubAccount.ProjectGitHubAccountUnreadableError({
+                  cwd,
+                  reason: "git-failed",
+                }),
+              ),
+            invalidateAll: Effect.void,
+          }),
+        );
+        expect(yield* fetchWith(unreadable, { url: image, cwd: "/repo" })).toEqual({
+          status: null,
+          authorizations: [],
+          restAccounts: [],
+        });
+      }),
+    );
+  });
+
   it.effect("loads private media immediately after login with the GitHub credential", () => {
     let lookups = 0;
     const authorizations: Array<string | undefined> = [];
     return Effect.gen(function* () {
-      const fetchMedia = yield* GitHubMediaFetch.make;
+      const fetchMedia = yield* makeFetchMedia;
       const request = {
         url: "https://raw.githubusercontent.com/owner/repo/main/shot.png",
         headers: {},
@@ -140,7 +253,7 @@ describe("GitHubMediaFetch", () => {
   it.effect("keeps the credential off the object store a redirect hands the media to", () => {
     const authorizations: Array<[string, string | undefined]> = [];
     return Effect.gen(function* () {
-      const fetchMedia = yield* GitHubMediaFetch.make;
+      const fetchMedia = yield* makeFetchMedia;
       const response = yield* fetchMedia({
         url: "https://github.com/user-attachments/assets/1a1842fb",
         headers: { range: "bytes=0-1" },
@@ -192,7 +305,7 @@ describe("GitHubMediaFetch", () => {
       const url = "https://github.com/user-attachments/assets/explicit-pr-context";
       const fixture = makeSsoFixture(url);
       return Effect.gen(function* () {
-        const fetchMedia = yield* GitHubMediaFetch.make;
+        const fetchMedia = yield* makeFetchMedia;
         const request = { url, headers: {}, repository: PR_REPOSITORY };
         expect((yield* fetchMedia(request))?.status).toBe(200);
         expect((yield* fetchMedia({ ...request, headers: { range: "bytes=2-5" } }))?.status).toBe(
@@ -223,7 +336,7 @@ describe("GitHubMediaFetch", () => {
     const fixture = makeSsoFixture(url);
     const request = { url, headers: {}, repository: PR_REPOSITORY };
     return Effect.gen(function* () {
-      const fetchMedia = yield* GitHubMediaFetch.make;
+      const fetchMedia = yield* makeFetchMedia;
       yield* fetchMedia(request);
       fixture.state.account = "account-b";
       yield* fetchMedia(request);
@@ -257,7 +370,7 @@ describe("GitHubMediaFetch", () => {
         const lookups: Array<GitHubRest.GitHubRestInput & { pinned: string | undefined }> = [];
         const downloadUrl = "https://api.github.com/repos/owner/private/releases/assets/42";
         return Effect.gen(function* () {
-          const fetchMedia = yield* GitHubMediaFetch.make;
+          const fetchMedia = yield* makeFetchMedia;
           const response = yield* fetchMedia({ url: url.replace("v1%2Btest", tag), headers: {} });
           expect(response?.status).toBe(200);
           expect(response && (yield* response.text)).toBe("release-image-bytes");
@@ -343,7 +456,7 @@ describe("GitHubMediaFetch", () => {
         const requests: Array<{ url: string; authorization: string | undefined }> = [];
         const lookups: Array<string | undefined> = [];
         return Effect.gen(function* () {
-          const fetchMedia = yield* GitHubMediaFetch.make;
+          const fetchMedia = yield* makeFetchMedia;
           expect((yield* fetchMedia({ url, headers: {} }))?.status).toBe(200);
           expect(requests).toEqual([
             { url, authorization: undefined },
@@ -408,7 +521,7 @@ describe("GitHubMediaFetch", () => {
       const oid = "5a8f16132efe3eb67a8dea335571beac2745147010dabcedde78dbe708e6bccd";
       const pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${oid}\nsize 24\n`;
       return Effect.gen(function* () {
-        const fetchMedia = yield* GitHubMediaFetch.make;
+        const fetchMedia = yield* makeFetchMedia;
 
         const direct = yield* fetchMedia({
           url: "https://raw.githubusercontent.com/owner/repo/main/shot.png",

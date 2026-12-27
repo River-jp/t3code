@@ -4561,6 +4561,39 @@ it.effect(
     }),
 );
 
+it.effect("reads a public repository without a checkout as the requesting project's account", () =>
+  Effect.gen(function* () {
+    const reads: Array<{ account: string | null; repository: string }> = [];
+    const service = yield* makeService({
+      projects: [project({ id: "p1", title: "web", workspaceRoot: "/x", repository: "acme/web" })],
+      accountOf: accountsByRoot({ "/x": "x" }),
+      providers: [
+        fakePullRequestProvider(SourceControlProviderKind.make("github"), {
+          readsPublicHostWithoutCheckout: true,
+          repositoryKey: ({ canonicalKey }) => canonicalKey,
+          getViewer: () => asAccountViewer(),
+          getChangeRequestSummary: (input) =>
+            accountSeen.pipe(
+              Effect.map((account) => {
+                reads.push({ account, repository: input.repository });
+                return changeRequest(7, "2026-07-02T00:00:00Z");
+              }),
+            ),
+        }),
+      ],
+    });
+    yield* service
+      .summary({
+        projectId: ProjectId.make("p1"),
+        host: "github.com",
+        repository: "elsewhere/lib",
+        number: 7,
+      })
+      .pipe(Effect.exit);
+    assert.deepStrictEqual(reads, [{ account: "x", repository: "elsewhere/lib" }]);
+  }),
+);
+
 it.effect("sends checkouts with different accounts to a batched read as separate groups", () =>
   Effect.gen(function* () {
     const reads: Array<{

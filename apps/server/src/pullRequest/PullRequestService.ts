@@ -1605,7 +1605,7 @@ const make = Effect.gen(function* () {
                         `https://${host}/${repository}`,
                       ),
                       repositoryKey: null,
-                      gitHubAccount: null,
+                      gitHubAccount: requesterAccount,
                       accountError: null,
                     });
                   }

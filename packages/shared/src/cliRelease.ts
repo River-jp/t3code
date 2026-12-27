@@ -112,10 +112,9 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
-export function desktopDownloadPage(channel: "latest" | "nightly"): string {
-  return channel === "nightly"
-    ? "https://t3.codes/download?channel=nightly"
-    : "https://t3.codes/download";
+/** This fork's releases hold every channel. The upstream download page serves upstream builds. */
+export function desktopDownloadPage(_channel: "latest" | "nightly"): string {
+  return CLI_RELEASES_PAGE_URL;
 }
 
 /**

@@ -134,6 +134,15 @@ export const telemetryHostWriter =
       () => undefined,
     );
 
+/**
+ * Zero-telemetry: another computer may run a build that sends. This one may lower it, but a
+ * write that would raise it is refused before it leaves this device.
+ */
+export const neverRaisingHostWriter =
+  (writeHost: TelemetryFleetPlatform["writeHost"]): TelemetryFleetPlatform["writeHost"] =>
+  (environmentId, input) =>
+    input.raise === true ? Promise.resolve(undefined) : writeHost(environmentId, input);
+
 /** Editable hosts where `tier` collects more than their saved choice. Each needs the user's yes. */
 function hostsRaisedBy(
   tier: TelemetryTier,

@@ -29,6 +29,7 @@ import {
   createBuildConfig,
   AcpMcpBridgeBuildOutputMissingError,
   acpMcpBridgeExecutableName,
+  LINUX_REQUIRED_RESOURCE_EXECUTABLES,
   DESKTOP_EXTRA_RESOURCES,
   DESKTOP_FILE_EXCLUSIONS,
   packWindowsServerAsar,
@@ -886,6 +887,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         if (Exit.isFailure(exit)) {
           assert.include(Cause.pretty(exit.cause), "node_modules/native/addon.node");
         }
+        assert.include(LINUX_REQUIRED_RESOURCE_EXECUTABLES, "acp-mcp-bridge/t3-acp-mcp-bridge");
       }),
     ),
   );

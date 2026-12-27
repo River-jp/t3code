@@ -198,7 +198,6 @@ import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as Observability from "./observability/Observability.ts";
 import * as HeapSnapshot from "./observability/HeapSnapshot.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
-import * as HealthTelemetry from "./telemetry/HealthTelemetry.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as PrivateNetworkListener from "./environment/PrivateNetworkListener.ts";
@@ -999,12 +998,9 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(TriageService.layer.pipe(Layer.provide(GitVcsDriver.layer))),
   // Layers memoize by reference, so this is the same policy the settings layer reads.
   // The event loop monitor reports stalls to analytics, so it is built over it.
+  // Zero-telemetry: upstream's HealthTelemetry layer is left out, since nothing it gathers is sent.
   Layer.provideMerge(
-    Layer.merge(
-      EventLoopMonitor.layer,
-      // The receiver is the one the other layers share: a layer is built once per reference.
-      HealthTelemetry.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
-    ).pipe(
+    EventLoopMonitor.layer.pipe(
       Layer.provideMerge(
         // The secret store lets analytics read the linked account again after an opt-in.
         AnalyticsService.layer.pipe(

@@ -450,6 +450,19 @@ jobs:
         shell: bash
         run: cargo ${{ inputs.platform == 'win' && 'xwin build' || 'build' }} --locked --release --manifest-path native/acp-mcp-bridge/Cargo.toml --target "${{ inputs.rust_target }}"
 
+      # The verify job runs the Windows binary. Here a cross-compiled one cannot run, so skip it.
+      - name: Smoke-test ACP MCP bridge
+        if: inputs.platform != 'win'
+        shell: bash
+        run: |
+          host_arch="$(uname -m)"
+          if [[ "$host_arch" == "arm64" ]]; then host_arch="aarch64"; fi
+          if [[ "${{ inputs.rust_target }}" != "$host_arch"-* ]]; then
+            echo "Skipped: ${{ inputs.rust_target }} does not run on $host_arch."
+            exit 0
+          fi
+          [[ "$("native/acp-mcp-bridge/target/${{ inputs.rust_target }}/release/t3-acp-mcp-bridge" --version)" == t3-acp-mcp-bridge\ * ]]
+
       # The artifact root is `apps/` (upload-artifact keeps the least common
       # ancestor of its paths), so extracting into `apps` restores
       # apps/server/dist and apps/desktop/dist-electron at their build paths.

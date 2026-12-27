@@ -1,6 +1,6 @@
 # Product usage data and diagnostics
 
-> **River-jp fork:** telemetry is always **Off** and locked. This build sends no usage events, error reports or connection diagnostics, whatever level you choose, and [agent feedback](#agent-feedback) is Off until you turn it on. The levels below describe the upstream app. [Exporting diagnostics to your own receiver](#export-diagnostics-to-your-own-opentelemetry-receiver) still works.
+> **River-jp fork:** telemetry is always **Off** and locked. This build sends no usage events, error reports or connection diagnostics, whatever level you choose, and [agent feedback](#agent-feedback) is Off and its setting is hidden, because no report could be sent. The levels below describe the upstream app. [Exporting diagnostics to your own receiver](#export-diagnostics-to-your-own-opentelemetry-receiver) still works.
 
 Choose **Off**, **Minimal** (the default), or **Full** for telemetry. Usage events do not include prompts, responses or file contents. You can include conversation text in an [agent feedback](#agent-feedback) report that you preview and approve.
 

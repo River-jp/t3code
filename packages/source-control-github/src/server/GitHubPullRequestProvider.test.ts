@@ -880,6 +880,106 @@ describe("listChangeRequestsAcross", () => {
     }),
   );
 
+  it.effect(
+    "runs every read as the checkout's account and shares no coverage between accounts",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<readonly [operation: string, account: string | null]> = [];
+        const note = (operation: string) =>
+          Effect.map(ProjectGitHubAccount.ProjectGitHubAccount, (state) => {
+            seen.push([operation, ProjectGitHubAccount.effectiveAccount(state)]);
+          });
+        const row = { ...searched("acme/web"), nodeId: "web", mergeability: "unknown" as const };
+        const provider = yield* makeProvider.pipe(
+          Effect.provide(
+            mockApi({
+              searchPullRequests: (search: Search) =>
+                search.state === "all"
+                  ? note("coverage").pipe(Effect.as({ items: [], truncated: false }))
+                  : note("search").pipe(Effect.as({ items: [row], truncated: false })),
+              listPullRequests: (input) =>
+                (input.searchCovers ?? Effect.succeed(false)).pipe(
+                  Effect.orElseSucceed(() => false),
+                  Effect.as({ items: [row], truncated: false, continues: false }),
+                ),
+              listMergeability: () => note("mergeability").pipe(Effect.as([])),
+              linkPullRequestStack: () =>
+                note("linkStack").pipe(
+                  Effect.andThen(
+                    Effect.fail(
+                      new GitHubPullRequestApi.GitHubViewerLoginUnavailableError({ cwd: "/w" }),
+                    ),
+                  ),
+                ),
+              getPullRequestConversation: () =>
+                note("conversation").pipe(
+                  Effect.andThen(
+                    Effect.fail(
+                      new GitHubPullRequestApi.GitHubViewerLoginUnavailableError({ cwd: "/w" }),
+                    ),
+                  ),
+                ),
+            }),
+          ),
+          Effect.provideService(
+            ProjectGitHubAccount.ProjectGitHubAccountResolver,
+            ProjectGitHubAccount.ProjectGitHubAccountResolver.of({
+              resolve: (cwd) => Effect.succeed(cwd === "/host" ? null : cwd.slice(1)),
+              invalidateAll: Effect.void,
+            }),
+          ),
+        );
+        const settle = <A, E>(effect: Effect.Effect<A, E>) =>
+          Effect.gen(function* () {
+            const fiber = yield* Effect.forkChild(Effect.exit(effect));
+            yield* TestClock.adjust("3 seconds");
+            yield* Fiber.join(fiber);
+            return seen.splice(0).toSorted(([left], [right]) => left.localeCompare(right));
+          });
+
+        const expected = (account: string | null) => [
+          ["coverage", account],
+          ["mergeability", account],
+          ["search", account],
+        ];
+        expect(yield* settle(provider.listChangeRequestsAcross!({ ...across, cwd: "/a" }))).toEqual(
+          expected("a"),
+        );
+        // Another account asks for itself, and so does the host's.
+        expect(yield* settle(provider.listChangeRequestsAcross!({ ...across, cwd: "/b" }))).toEqual(
+          expected("b"),
+        );
+        expect(
+          yield* settle(provider.listChangeRequestsAcross!({ ...across, cwd: "/host" })),
+        ).toEqual(expected(null));
+
+        const one = { ...across, repository: "acme/other" };
+        expect(yield* settle(provider.listChangeRequests({ ...one, cwd: "/a" }))).toEqual([
+          ["coverage", "a"],
+          ["mergeability", "a"],
+        ]);
+        // The same account keeps the answer it has.
+        expect(yield* settle(provider.listChangeRequests({ ...one, cwd: "/a" }))).toEqual([
+          ["mergeability", "a"],
+        ]);
+
+        const reference = { cwd: "/a", repository: "acme/web", host: "github.com", number: 1 };
+        expect(yield* settle(provider.getChangeRequestActivity(reference, "conversation"))).toEqual(
+          [["conversation", "a"]],
+        );
+        expect(
+          yield* settle(
+            provider.linkChangeRequestStack!({
+              cwd: "/a",
+              repository: "acme/web",
+              host: "github.com",
+              number: 1,
+            }),
+          ),
+        ).toEqual([["linkStack", "a"]]);
+      }),
+  );
+
   it.effect("vouches for no silent repository in a truncated first slice", () =>
     Effect.gen(function* () {
       const read = yield* providerAnswering({
