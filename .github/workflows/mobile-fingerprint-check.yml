@@ -95,8 +95,8 @@ jobs:
     name: Native fingerprint diff
     needs: detect
     if: needs.detect.outputs.relevant == 'true'
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 15
+    runs-on: ${{ github.repository == 'pingdotgg/t3code' && 'blacksmith-8vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ github.repository == 'pingdotgg/t3code' && 15 || 60 }}
     permissions:
       contents: read
     env:
