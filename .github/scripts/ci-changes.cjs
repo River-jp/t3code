@@ -29,6 +29,14 @@ const EXTRA_OWNERS = [
   [/^native\/acp-mcp-bridge\//, ["t3"]],
   [/^native\/kde-snap-shot\//, ["@t3tools/desktop"]],
   [/^native\/libghostty-vt\//, ["@t3tools/web", "@t3tools/mobile-nitro"]],
+  // apps/server/src/telemetry/noEgress.test.ts reads these for telemetry. Keep in step with its list
+  // and with the server test checkout in ci.yml.
+  [
+    /^apps\/(web\/src\/(cloud\/publicConfig|connection\/platform|lib\/runtime)|mobile\/(app\.config|src\/(connection\/platform|features\/(cloud\/publicConfig|observability\/(observe|tracing))))|mobile-nitro\/src\/connection\/platform|desktop\/src\/ipc\/methods\/window)\.ts$/,
+    ["t3"],
+  ],
+  // packages/shared/src/cliRelease.test.ts reads the installers.
+  [/^scripts\/install\.(sh|ps1)$/, ["@t3tools/shared"]],
   // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
   [/^docs\/user\/t3-connect-troubleshooting\.md$/, ["t3"]],
   // apps/mobile-nitro imports/bundles/symlinks shared catalogs, assets, browser streams, and native sources from apps/mobile.

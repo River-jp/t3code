@@ -1,9 +1,9 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import type { SourceControlAgentWorkspace } from "@t3tools/source-control-core/server/driver";
 import * as SourceControlHost from "@t3tools/source-control-core/server/SourceControlHost";
 import {
   type HostAccountChoice,
   hostAccountsFor,
-  parseGitRemoteHost,
   readSourceControlHostSettings,
 } from "@t3tools/source-control-core/shared/definition";
 import * as Effect from "effect/Effect";
@@ -13,8 +13,6 @@ import * as Redacted from "effect/Redacted";
 import * as GitHubClient from "../shared/definition.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import {
-  gitHubApiHostForRemote,
-  parseFetchRemotes,
   parseGitHubRepositorySelector,
   resolveGitHubRepository,
 } from "./gitHubRepositoryResolution.ts";
@@ -33,14 +31,18 @@ const BLOCKED: Readonly<Record<string, Redacted.Redacted<string>>> = {
   }),
 };
 
+const ACCOUNT_READ_CONCURRENCY = 4;
+
+/** gh reads GitHub's SSH-over-443 host as github.com. */
+const ghHostOf = (host: string) => (host === "ssh.github.com" ? "github.com" : host);
+
 const choosesLogin = ({ account, owners = {}, repositories = {} }: HostAccountChoice) =>
   account !== undefined || Object.keys(owners).length > 0 || Object.keys(repositories).length > 0;
 
 /**
- * `GH_TOKEN` so an agent's `gh` acts as the account T3 Code uses in `cwd`: the checkout's own
- * account first (never overridden by a rule), else the `gh` login Settings chose. Only on
- * github.com and GHE.com, which gh sends `GH_TOKEN` to. A saved token is never handed over. A
- * checkout account that is signed out or cannot be read stops `gh` rather than act as another.
+ * `GH_TOKEN` so an agent's `gh` acts as the checkouts' own account, else as the `gh` login Settings
+ * chose; never a saved token. Only for github.com and GHE.com, which gh sends it to. Where that
+ * account is unusable, or the checkouts need different ones, `gh` stops.
  */
 export const make = Effect.gen(function* () {
   const sourceControlHost = yield* SourceControlHost.SourceControlHost;
@@ -63,12 +65,12 @@ export const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => ""),
       );
 
-  /** The host and repository `gh` would act on in `cwd`: GH_REPO, then the remotes. */
-  const targetOf = Effect.fnUntraced(function* (cwd: string) {
-    const defaultHost = (environment.GH_HOST ?? "github.com").toLowerCase();
+  /** The repository `gh` would act on in `cwd`: GH_REPO, then the remotes. */
+  const repositoryOf = Effect.fnUntraced(function* (cwd: string) {
+    const defaultHost = GitHubCredentials.defaultGitHubHost(environment);
     const override = environment.GH_REPO?.trim();
     const fromEnvironment = override ? parseGitHubRepositorySelector(override, defaultHost) : null;
-    if (fromEnvironment !== null) return { host: fromEnvironment.host, locator: fromEnvironment };
+    if (fromEnvironment !== null) return fromEnvironment;
     const [remotes, resolved] = yield* Effect.all(
       [
         gitRead(cwd, ["remote", "-v"]),
@@ -76,44 +78,73 @@ export const make = Effect.gen(function* () {
       ],
       { concurrency: 2 },
     );
-    const target = resolveGitHubRepository({ remotes, resolved, hostHint: undefined, defaultHost });
-    if (target.locator !== null) return target;
-    // An Enterprise Server is not recognised by name, so the default host stands in for it above.
-    // A name without a dot is an SSH alias, which can lead to any host.
-    const urls = parseFetchRemotes(remotes).map((remote) => remote.url);
-    const enterprise = urls.some((url) => gitHubApiHostForRemote(url) !== null)
-      ? undefined
-      : urls.map((url) => parseGitRemoteHost(url)?.host).find((host) => host?.includes("."));
-    return { host: enterprise ?? target.host, locator: null };
+    return resolveGitHubRepository({ remotes, resolved, hostHint: undefined, defaultHost }).locator;
   });
 
-  return Effect.fn("GitHubAgentEnvironment.forCheckout")(function* (cwd: string) {
-    // Resolved before Settings are read: the checkout's own account applies without any choice
-    // there, and unreadable Settings must not hand the agent gh's default login instead.
-    const projectAccount = yield* projectAccounts.resolve(cwd).pipe(
-      Effect.tapError((error) =>
-        Effect.logWarning("Stopped gh for an agent: the project's account is unreadable.", error),
-      ),
-      Effect.option,
+  return Effect.fn("GitHubAgentEnvironment.forThread")(function* ({
+    cwd,
+    checkouts,
+  }: SourceControlAgentWorkspace) {
+    const override = environment.GH_REPO?.trim();
+    const overrideHost = override
+      ? parseGitHubRepositorySelector(override, GitHubCredentials.defaultGitHubHost(environment))
+          ?.host
+      : undefined;
+    // Read before Settings: a checkout's own account applies without any choice there, and
+    // unreadable Settings must not hand the agent gh's default login instead.
+    const accounts = yield* Effect.forEach(
+      checkouts
+        .map((checkout) => ({ cwd: checkout.cwd, host: overrideHost ?? ghHostOf(checkout.host) }))
+        .filter(({ host }) => GitHubCredentials.isGitHubDotCom(host)),
+      ({ cwd: folder, host }) =>
+        projectAccounts.resolve(folder).pipe(
+          Effect.map((account) => ({ host, account, readable: true })),
+          Effect.catch((error) =>
+            Effect.logWarning(
+              "Stopped gh for an agent: the project's GitHub account is unreadable.",
+              error,
+            ).pipe(Effect.as({ host, account: null, readable: false })),
+          ),
+        ),
+      { concurrency: ACCOUNT_READ_CONCURRENCY },
     );
-    if (Option.isNone(projectAccount) || projectAccount.value !== null) {
-      const { host } = yield* targetOf(cwd);
-      if (!GitHubCredentials.isGitHubDotCom(host)) return NONE;
-      if (Option.isNone(projectAccount) || projectAccount.value === null) return BLOCKED;
-      const credential = yield* credentials.forProjectAccount(host, projectAccount.value).pipe(
+    const chosenAccount = accounts.find(({ account, readable }) => !readable || account !== null);
+    if (chosenAccount !== undefined) {
+      const { host, account } = chosenAccount;
+      // An unreadable account is no account to act as.
+      if (account === null) return BLOCKED;
+      // A session holds one token, so checkouts that need different accounts get none.
+      const agree = accounts.every(
+        (other) =>
+          other.readable &&
+          other.host === host &&
+          other.account?.toLowerCase() === account.toLowerCase(),
+      );
+      if (!agree) {
+        yield* Effect.logWarning(
+          "Stopped gh for an agent: the project's repositories use different GitHub accounts.",
+        );
+        return BLOCKED;
+      }
+      const credential = yield* credentials.forProjectAccount(host, account).pipe(
         Effect.tapError((error) =>
-          Effect.logWarning("Stopped gh for an agent: the project's account is unusable.", error),
+          Effect.logWarning(
+            "Stopped gh for an agent: the project's GitHub account is unusable.",
+            error,
+          ),
         ),
         Effect.option,
       );
       return Option.isSome(credential)
         ? {
             GH_TOKEN: Redacted.make(Redacted.value(credential.value.token), {
-              label: `${host}/${projectAccount.value}`,
+              label: `${host}/${account}`,
             }),
           }
         : BLOCKED;
     }
+    // A Settings rule names the login for the repository the agent starts in.
+    if (!checkouts.some((checkout) => checkout.cwd === cwd)) return NONE;
     const settings = yield* sourceControlHost.settings.get.pipe(Effect.option);
     if (Option.isNone(settings)) return NONE;
     const { hosts } = readSourceControlHostSettings(
@@ -125,7 +156,7 @@ export const make = Effect.gen(function* () {
       ([host, choice]) => GitHubCredentials.isGitHubDotCom(host) && choosesLogin(choice),
     );
     if (!mayApply) return NONE;
-    const { locator } = yield* targetOf(cwd);
+    const locator = yield* repositoryOf(cwd);
     if (locator === null || !GitHubCredentials.isGitHubDotCom(locator.host)) return NONE;
     const repository = `${locator.owner}/${locator.name}`;
     const chosen = hostAccountsFor(hosts[locator.host], repository);

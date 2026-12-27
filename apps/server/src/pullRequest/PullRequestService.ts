@@ -1532,10 +1532,13 @@ const make = Effect.gen(function* () {
           ref[refAccount] !== undefined ? ref[refAccount] : (own?.gitHubAccount ?? null);
         // A multi-repository project's own folder is no checkout, so a read or write run there
         // would lose the account: run it in the checkout that has it.
-        const requesterCheckout = supported.find(
-          (candidate) =>
-            candidate.accountError === null && candidate.gitHubAccount === requesterAccount,
-        )?.project;
+        const requesterCheckout =
+          requesterAccount === null
+            ? undefined
+            : supported.find(
+                (candidate) =>
+                  candidate.accountError === null && candidate.gitHubAccount === requesterAccount,
+              )?.project;
         const repository = ref.repository.trim();
         const host = ref.host?.trim().toLowerCase();
         const match = supported.find(

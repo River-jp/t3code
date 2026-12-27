@@ -82,6 +82,28 @@ describe("check:changed", () => {
       }),
   );
 
+  it("runs the zero-telemetry source guard for every app file it reads", () => {
+    const root = NodePath.resolve(import.meta.dirname, "..");
+    const guard = NodeFS.readFileSync(
+      NodePath.join(root, "apps/server/src/telemetry/noEgress.test.ts"),
+      "utf8",
+    );
+    const files = [...guard.matchAll(/"(apps\/[^"]+\.ts)"/g)].map((match) => match[1]!);
+    assert.isAbove(files.length, 5);
+    const packages = readWorkspace();
+    assert.deepStrictEqual(
+      files.filter((file) => !decide([file], packages, false).outputs.test_server),
+      [],
+    );
+    const ci = NodeFS.readFileSync(NodePath.join(root, ".github/workflows/ci.yml"), "utf8");
+    assert.deepStrictEqual(
+      files.filter(
+        (file) => !file.startsWith("apps/server/") && !ci.includes(`            /${file}\n`),
+      ),
+      [],
+    );
+  });
+
   it("opens the built desktop app only for startup, settlement, and sidebar changes", () => {
     const packages = readWorkspace();
     const launches = (file: string) => decide([file], packages, false).outputs.desktop_launch;

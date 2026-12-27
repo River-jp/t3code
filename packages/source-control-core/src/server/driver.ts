@@ -38,6 +38,18 @@ export interface SourceControlMediaRequest {
   readonly cwd?: string;
 }
 
+/** Where an agent works, as one source control host sees it. */
+export interface SourceControlAgentWorkspace {
+  /** The folder the agent starts in. It need not be a checkout itself. */
+  readonly cwd: string;
+  /** The host's checkouts among `cwd` and the thread's other folders. */
+  readonly checkouts: ReadonlyArray<{
+    readonly cwd: string;
+    /** The host the repository is keyed under, with SSH aliases resolved. */
+    readonly host: string;
+  }>;
+}
+
 /** The server side of a definition's `credentials.appSignIn`. */
 export interface SourceControlSignIn {
   /** Replaces any sign-in already pending for `host`; the driver finishes it on its own. */
@@ -114,11 +126,11 @@ export interface SourceControlDriverInstance {
   /** Stars `repository` as the server's account on `host`; false when the forge refused. */
   readonly starRepository?: (host: string, repository: string) => Effect.Effect<boolean>;
   /**
-   * Variables an agent working in the checkout at `cwd` gets, so the host's CLI acts as the
-   * account Settings chose for the repository there. Empty when nothing was chosen.
+   * Variables an agent gets, so the host's CLI acts as the account chosen for the checkouts it
+   * works in. Empty when nothing was chosen.
    */
   readonly agentEnvironment?: (
-    cwd: string,
+    workspace: SourceControlAgentWorkspace,
   ) => Effect.Effect<Readonly<Record<string, Redacted.Redacted<string>>>>;
 }
 

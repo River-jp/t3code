@@ -200,20 +200,23 @@ export const layerFromProjectStore: Layer.Layer<
             ),
           );
         // A GitHub token set on the provider instance itself names who that agent is.
-        const readEnvironment = serverSettings.getSettings.pipe(
+        const instanceSetsToken = yield* serverSettings.getSettings.pipe(
           Effect.map((settings) =>
             (settings.providerInstances[input.modelSelection.instanceId]?.environment ?? []).some(
               (variable) => variable.name === "GH_TOKEN" || variable.name === "GITHUB_TOKEN",
             ),
           ),
           Effect.orElseSucceed(() => false),
-          Effect.flatMap((instanceSetsToken) =>
-            instanceSetsToken ? Effect.succeed({}) : agentEnvironment.forCheckout(cwd),
-          ),
         );
-        const [workspace, environment] = yield* Effect.all([readWorkspace, readEnvironment], {
-          concurrency: 2,
-        });
+        const workspace = yield* readWorkspace;
+        const environment = instanceSetsToken
+          ? {}
+          : yield* agentEnvironment.forThread({
+              cwd,
+              folders: (workspace?.folders ?? [])
+                .filter((folder) => folder.isGitRepository)
+                .map((folder) => folder.path),
+            });
         return ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           ...policy,
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),

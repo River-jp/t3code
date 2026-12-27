@@ -12,9 +12,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as GitHubAgentEnvironment from "./gitHubAgentEnvironment.ts";
 import * as GitHubCredentials from "./GitHubCredentials.ts";
 import * as ProjectGitHubAccount from "./ProjectGitHubAccount.ts";
-import { layerFixed } from "./ProjectGitHubAccount.testing.ts";
 
-const forCheckout = (input: {
+interface CheckoutInput {
   readonly remote: string;
   readonly hosts: Record<
     string,
@@ -23,10 +22,22 @@ const forCheckout = (input: {
   readonly credential: Omit<GitHubCredentials.GitHubCredential, "host" | "fingerprint">;
   /** The checkout's own account: a login, none, or one git cannot read. */
   readonly project?: string | null | "unreadable";
+  /** The thread's checkouts and their own accounts, where it is not one checkout at `/repo`. */
+  readonly checkouts?: Readonly<
+    Record<string, { readonly host: string; readonly project: string | null | "unreadable" }>
+  >;
+  readonly environment?: Readonly<Record<string, string>>;
   /** What `forProjectAccount` yields; absent means the account is not signed in. */
   readonly projectCredential?: Omit<GitHubCredentials.GitHubCredential, "host" | "fingerprint">;
   readonly settingsUnreadable?: boolean;
-}) =>
+}
+
+const checkoutsOf = (input: CheckoutInput): NonNullable<CheckoutInput["checkouts"]> =>
+  input.checkouts ?? {
+    "/repo": { host: new URL(input.remote).host, project: input.project ?? null },
+  };
+
+const forCheckout = (input: CheckoutInput) =>
   Effect.gen(function* () {
     const host = yield* SourceControlHost.SourceControlHost;
     const make = yield* GitHubAgentEnvironment.make.pipe(
@@ -49,7 +60,10 @@ const forCheckout = (input: {
           : host,
       ),
     );
-    const environment = yield* make("/repo");
+    const environment = yield* make({
+      cwd: "/repo",
+      checkouts: Object.entries(checkoutsOf(input)).map(([cwd, { host }]) => ({ cwd, host })),
+    });
     return Object.fromEntries(
       Object.entries(environment).map(([name, value]) => [
         name,
@@ -96,24 +110,26 @@ const forCheckout = (input: {
             invalidate: () => Effect.void,
           }),
         ),
-        input.project === "unreadable"
-          ? Layer.succeed(
-              ProjectGitHubAccount.ProjectGitHubAccountResolver,
-              ProjectGitHubAccount.ProjectGitHubAccountResolver.of({
-                resolve: (cwd) =>
-                  Effect.fail(
+        Layer.succeed(
+          ProjectGitHubAccount.ProjectGitHubAccountResolver,
+          ProjectGitHubAccount.ProjectGitHubAccountResolver.of({
+            resolve: (cwd) => {
+              const project = checkoutsOf(input)[cwd]!.project;
+              return project === "unreadable"
+                ? Effect.fail(
                     new ProjectGitHubAccount.ProjectGitHubAccountUnreadableError({
                       cwd,
                       reason: "git-failed",
                     }),
-                  ),
-                invalidateAll: Effect.void,
-              }),
-            )
-          : layerFixed(input.project ?? null),
+                  )
+                : Effect.succeed(project);
+            },
+            invalidateAll: Effect.void,
+          }),
+        ),
       ),
     ),
-    Effect.provideService(HostProcess.Environment, {}),
+    Effect.provideService(HostProcess.Environment, input.environment ?? {}),
   );
 
 describe("GitHubAgentEnvironment", () => {
@@ -228,30 +244,12 @@ describe("GitHubAgentEnvironment", () => {
           account: "project GitHub account unavailable",
         },
       };
-      // A usable account applies wherever gh would act on github.com, also without a remote host.
-      expect(
-        yield* forCheckout({
-          remote: "/srv/web.git",
-          hosts,
-          credential: work,
-          project: "personal",
-          projectCredential: {
-            token: Redacted.make("personal-token"),
-            source: "gh",
-            account: "personal",
-          },
-        }),
-      ).toEqual({ GH_TOKEN: { token: "personal-token", account: "github.com/personal" } });
       // Signed out of gh, or unreadable: neither the rule's token nor gh's active login applies.
       for (const project of ["personal", "unreadable"]) {
         expect(yield* forCheckout({ remote, hosts, credential: work, project })).toEqual(blocked);
         expect(yield* forCheckout({ remote, hosts: {}, credential: work, project })).toEqual(
           blocked,
         );
-        // gh falls back to github.com where no remote names a host.
-        expect(
-          yield* forCheckout({ remote: "/srv/web.git", hosts, credential: work, project }),
-        ).toEqual(blocked);
         expect(
           yield* forCheckout({
             remote: "https://ghe.example.test/acme/web.git",
@@ -261,6 +259,78 @@ describe("GitHubAgentEnvironment", () => {
           }),
         ).toEqual({});
       }
+    }),
+  );
+
+  it.effect("goes by the host the repository is keyed under, or GH_REPO's", () =>
+    Effect.gen(function* () {
+      const personal = {
+        token: Redacted.make("personal-token"),
+        source: "gh" as const,
+        account: "personal",
+      };
+      const on = (host: string, environment: Record<string, string> = {}) =>
+        forCheckout({
+          // An SSH alias, which says nothing about the host.
+          remote: "ssh://git@work.gh/acme/web.git",
+          hosts: {},
+          credential: personal,
+          projectCredential: personal,
+          checkouts: { "/repo": { host, project: "personal" } },
+          environment,
+        });
+      const token = (host: string) => ({
+        GH_TOKEN: { token: "personal-token", account: `${host}/personal` },
+      });
+      expect(yield* on("github.com")).toEqual(token("github.com"));
+      expect(yield* on("ssh.github.com")).toEqual(token("github.com"));
+      expect(yield* on("acme.ghe.com")).toEqual(token("acme.ghe.com"));
+      expect(yield* on("ghe")).toEqual({});
+      expect(yield* on("ghe.example.test")).toEqual({});
+      expect(yield* on("ghe.example.test", { GH_REPO: "acme/web", GH_HOST: "" })).toEqual(
+        token("github.com"),
+      );
+      expect(yield* on("github.com", { GH_REPO: "ghe.example.test/acme/web" })).toEqual({});
+    }),
+  );
+
+  it.effect("hands over one account for several checkouts only when they agree", () =>
+    Effect.gen(function* () {
+      const work = { token: Redacted.make("work-token"), source: "gh" as const, account: "work" };
+      const personal = {
+        token: Redacted.make("personal-token"),
+        source: "gh" as const,
+        account: "personal",
+      };
+      const hosts = { "github.com": { owners: { acme: "work" } } };
+      const thread = (checkouts: NonNullable<CheckoutInput["checkouts"]>) =>
+        forCheckout({
+          remote: "https://github.com/acme/web.git",
+          hosts,
+          credential: work,
+          projectCredential: personal,
+          checkouts,
+        }).pipe(Effect.map((environment) => environment.GH_TOKEN?.token));
+      const at = (project: string | null, host = "github.com") => ({ host, project });
+      const blocked = "t3code-project-github-account-unavailable";
+      // The thread starts in `/repo`, which need not be a checkout itself.
+      expect(yield* thread({ "/repo/a": at("personal"), "/repo/b": at("Personal") })).toBe(
+        "personal-token",
+      );
+      expect(yield* thread({ "/repo": at("personal"), "/repo/b": at("other") })).toBe(blocked);
+      expect(yield* thread({ "/repo": at(null), "/repo/b": at("personal") })).toBe(blocked);
+      expect(yield* thread({ "/repo": at("personal"), "/repo/b": at("unreadable") })).toBe(blocked);
+      expect(
+        yield* thread({ "/repo/a": at("personal"), "/repo/b": at("personal", "acme.ghe.com") }),
+      ).toBe(blocked);
+      // GH_TOKEN never reaches an Enterprise Server, so its checkouts have no say.
+      expect(
+        yield* thread({ "/repo/a": at("personal"), "/repo/b": at("other", "ghe.example.test") }),
+      ).toBe("personal-token");
+      // Without an account of their own, the Settings rule for the starting checkout stays.
+      expect(yield* thread({ "/repo": at(null), "/repo/b": at(null) })).toBe("work-token");
+      expect(yield* thread({ "/repo/a": at(null) })).toBeUndefined();
+      expect(yield* thread({})).toBeUndefined();
     }),
   );
 });
